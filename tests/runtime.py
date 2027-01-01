@@ -128,7 +128,7 @@ while true; do sleep .02; done""")
         assert child().get(keys[2]) == ("1" if gib == 200 else None)
     print("NVIDIA cleanup 80/199/200 GiB PASS")
     alias = root / "a game!?"
-    alias.symlink_to(shutil.which("env"))
+    script(alias, 'exec env "$@"')
     other = child("--isolate-nv-cache", exe=alias)[keys[3]]
     assert Path(other).name.startswith("game-a_game__-") and other != result[keys[3]]
     env["SteamAppId"] = "42"
