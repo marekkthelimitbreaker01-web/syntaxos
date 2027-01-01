@@ -27,6 +27,14 @@ with tempfile.TemporaryDirectory() as folder:
     bins = root / "usr/bin"
     sp.run(["sh", "archiso/stage.sh", base, stage], check=True, stdout=sp.DEVNULL)
     assert sp.run(["sh", "archiso/stage.sh", base, stage], capture_output=True).returncode
+    assert os.readlink(root / "etc/localtime") == "/usr/share/zoneinfo/UTC"
+    for name, value in {"hostname": "syntaxos", "locale.conf": "LANG=C.UTF-8",
+                        "vconsole.conf": "KEYMAP=us"}.items():
+        config = root / "etc" / name
+        assert config.read_text() == value + "\n"
+        assert stat.S_IMODE(config.stat().st_mode) == 0o644
+    assert (stage / "packages.x86_64").read_text().splitlines().count("xorg-xsetroot") == 1
+    print("stage: UTC symlink / hostname / locale / keymap / xorg-xsetroot PASS")
     checks = {
         "syntax-rt": "daemon/target/release",
         "syntax-theme": "daemon/target/release",
@@ -91,6 +99,25 @@ with tempfile.TemporaryDirectory() as folder:
     before = (generated / "Xresources").read_bytes()
     assert run() == [merge] and (generated / "Xresources").read_bytes() == before
     print("X11 mock: first login / missing files / preserve theme / xrdb / exec PID PASS")
+    script(mock / "xsetroot", 'test "$#" = 2; echo "xsetroot $*" >> "$LOG"')
+    script(mock / "fc-list", 'echo fc-list >> "$LOG"; printf "%s" "$FONTS"')
+    env["FONTS"] = ""
+    paper = "xsetroot -solid #f7f6f2"
+    assert run() == [merge, paper]  # fc-cache absent
+    script(mock / "fc-cache", 'echo "fc-cache $*" >> "$LOG"')
+    assert run() == [merge, "fc-list", "fc-cache -f", paper]
+    env["FONTS"] = "IBM Plex Sans\nJetBrains Mono\n"
+    assert run() == [merge, "fc-list", paper]
+    (mock / "fc-list").unlink()
+    assert run() == [merge, paper]
+    (mock / "fc-cache").unlink()
+    print("X11 mock: empty cache refresh / populated cache skip / missing tools PASS")
+    (generated / "Xresources").write_text("XTerm*background: #ZZZZZZ\n")
+    assert run() == [merge]
+    (generated / "Xresources").unlink()
+    assert run() == ["theme apply slate", merge, "xsetroot -solid #111214"]
+    print("X11 mock: paper / invalid color skipped / regenerated slate PASS")
+    (mock / "xsetroot").unlink()
     (mock / "xrdb").unlink()
     assert run() == []
     env["XDG_CONFIG_HOME"] = str(tmp / "custom")

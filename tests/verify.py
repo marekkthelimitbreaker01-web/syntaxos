@@ -31,6 +31,13 @@ with tempfile.TemporaryDirectory() as directory:
         result = subprocess.run([THEME, "apply", name], env=env, capture_output=True)
         assert (result.returncode == 0) == success, result.stderr
 
+    mock = base / "bin"
+    mock.mkdir()
+    (mock / ".config").symlink_to(base / "cfg", target_is_directory=True)
+    for tool, command in {"xsetroot": 'echo "$@"', "i3": "exit 0"}.items():
+        stub = mock / tool
+        stub.write_text("#!/bin/sh\n" + command + "\n")
+        stub.chmod(0o755)
     for name in ("slate", "graphite", "paper"):
         apply(name)
         src = Path("ui/themes", name, "theme.toml").read_text()
@@ -57,7 +64,10 @@ with tempfile.TemporaryDirectory() as directory:
         resources = (out / "Xresources").read_text()
         assert f"XTerm*background: {data['bg']}" in resources
         assert data["font"]["mono"] in resources
-        print(name, "TOML + render + xterm + i3bar PASS")
+        output = subprocess.check_output(["scripts/syntax-x11-session"],
+                                         env=dict(env, PATH=str(mock), HOME=str(mock)), text=True)
+        assert output == f"-solid {data['bg']}\n"
+        print(name, "TOML + render + xterm + i3bar + xsetroot PASS")
 
     override = out.parent / "themes/slate/theme.toml"
     override.parent.mkdir(parents=True)

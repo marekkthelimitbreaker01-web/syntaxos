@@ -24,5 +24,6 @@ dosfstools
 efibootmgr
 less
 xorg-xrdb
+xorg-xsetroot
 git
 sudo

@@ -11,6 +11,10 @@ mkdir -p "$root/etc"
 cp archiso/profiledef.sh archiso/packages.x86_64 archiso/pacman.conf "$stage/"
 cp -a "$base/syslinux" "$base/grub" "$stage/"
 cp -a "$base/airootfs/etc/mkinitcpio.conf.d" "$base/airootfs/etc/shadow" "$root/etc/"
+ln -s /usr/share/zoneinfo/UTC "$root/etc/localtime"
+printf '%s\n' syntaxos > "$root/etc/hostname"
+printf '%s\n' LANG=C.UTF-8 > "$root/etc/locale.conf"
+printf '%s\n' KEYMAP=us > "$root/etc/vconsole.conf"
 
 for exe in syntax-rt syntax-theme syntax-check; do
     install -Dm755 "daemon/target/release/$exe" "$root/usr/bin/$exe"
