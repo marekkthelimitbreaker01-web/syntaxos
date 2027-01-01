@@ -51,7 +51,7 @@ jobs:
             --volume "$PWD/scripts:/src/scripts:ro" \
             --volume "$PWD/out:/out" \
             archlinux:latest bash -euc '
-              pacman -Syu --noconfirm --needed archiso libisoburn squashfs-tools diffutils rust
+              pacman -Syu --noconfirm --needed archiso libisoburn squashfs-tools diffutils rust grub dosfstools mtools
               cd /build/daemon
               cargo build --release --locked --bins --target-dir /tmp/target
               cd /src
