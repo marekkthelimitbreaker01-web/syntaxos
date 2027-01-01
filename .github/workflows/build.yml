@@ -25,6 +25,9 @@ jobs:
             ./daemon/target/release/syntax-theme apply "$theme" --out "$RUNNER_TEMP/$theme" || exit 1
           done
       - run: python3 tests/verify.py
+      - run: python3 tests/ctl.py
+      - run: python3 tests/settings.py
+      - run: bash -n packaging/syntax-settings/PKGBUILD && sh -n packaging/system/settings/syntax-audio
       - run: python3 tests/runtime.py
       - run: sh -n scripts/syntax-maint && python3 tests/maint.py
       - run: sh -n scripts/syntax-x11-session && sh -n archiso/stage.sh
@@ -47,6 +50,8 @@ jobs:
             --volume "$PWD/archiso:/src/archiso:ro" \
             --volume "$PWD/daemon:/build/daemon:ro" \
             --volume "$PWD/packaging/system:/src/packaging/system:ro" \
+            --volume "$PWD/profiles:/build/profiles:ro" \
+            --volume "$PWD/docs:/src/docs:ro" \
             --volume "$PWD/ui:/build/ui:ro" \
             --volume "$PWD/scripts:/src/scripts:ro" \
             --volume "$PWD/out:/out" \
@@ -67,7 +72,7 @@ jobs:
               test -s "${images[0]}"
               xorriso -indev "${images[0]}" -osirrox on -extract /arch/x86_64/airootfs.sfs /tmp/live.sfs
               cd "$stage/airootfs"
-              files=(usr/bin/syntax-* usr/lib/sysusers.d/syntax-rt.conf
+              files=(usr/bin/syntax-* usr/share/applications/syntax-ctl.desktop usr/share/licenses/syntax-rt/upstream.md usr/lib/sysusers.d/syntax-rt.conf
                      usr/lib/tmpfiles.d/syntax-rt.conf etc/systemd/zram-generator.conf
                      {root,etc/skel}/{.xinitrc,.config/i3/config})
               unsquashfs -dest /tmp/check /tmp/live.sfs "${files[@]}"

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Adapted 2027-01-02 from CachyOS-Settings. See docs/upstream.md.
+ACTION!="add|change", GOTO="syntax_storage_end"
+SUBSYSTEM!="block", GOTO="syntax_storage_end"
+ENV{DEVTYPE}!="disk", GOTO="syntax_storage_end"
+KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}=="*bfq*", ATTR{queue/scheduler}="bfq"
+KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}=="*mq-deadline*", ATTR{queue/scheduler}="mq-deadline"
+KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}=="*none*", ATTR{queue/scheduler}="none"
+LABEL="syntax_storage_end"

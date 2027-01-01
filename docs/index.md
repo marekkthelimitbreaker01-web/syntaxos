@@ -5,7 +5,7 @@ Arch Linux for gaming. Live image draft.
 ## Tested locally
 
 - Rust tools build. CPU recovery tests use mock policies.
-- The staging script copies five executables and the X11 session.
+- The staging script copies six executables and the X11 session.
 - i3 parses all three themes. Session tests use mock X11 commands.
 
 ```sh
@@ -13,6 +13,8 @@ syntax-check
 syntax-rt status
 syntax-maint --dry-run
 ```
+
+Super+Space or Super+d opens apps. Super+m opens controls.
 
 ## GPU targets
 
@@ -28,12 +30,10 @@ draft ships the standard Arch kernel and Mesa. No AUR driver is bundled.
 
 ## Source
 
-CachyOS forks have not started. Audit licenses and notices before importing.
+[Settings and PCI audit](upstream.md). Remaining source audits
 
 - CachyOS/linux-cachyos
 - CachyOS/kernel-patches
-- CachyOS/CachyOS-Settings
-- CachyOS/chwd
 - CachyOS/CachyOS-PKGBUILDS
 
 [Build and test](install.md)

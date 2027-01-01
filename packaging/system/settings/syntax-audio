@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Adapted 2027-01-02 from CachyOS-Settings audio-pm-ctl. See docs/upstream.md.
+set -eu
+param=/sys/module/snd_hda_intel/parameters/power_save
+state=/run/udev/syntax-hda
+[ -w "$param" ] || exit 0
+exec 9>"$state.lock"
+flock -w 1 9
+ac=unknown
+for supply in /sys/class/power_supply/*; do
+    [ -r "$supply/type" ] || continue
+    read -r kind < "$supply/type"
+    [ "$kind" = Mains ] || continue
+    read -r online < "$supply/online"
+    case "$online" in
+        1) ac=yes; break ;;
+        0) ac=no ;;
+        *) exit 0 ;;
+    esac
+done
+read -r current < "$param"
+case "$ac" in
+    yes)
+        [ "$current" != 0 ] || exit 0
+        printf '%s\n' "$current" > "$state"
+        printf '0\n' > "$param"
+        ;;
+    no)
+        [ -s "$state" ] || exit 0
+        read -r saved < "$state"
+        case "$saved" in ''|*[!0-9]*) exit 1 ;; esac
+        if [ "$current" = 0 ]; then printf '%s\n' "$saved" > "$param"; fi
+        : > "$state"
+        ;;
+esac

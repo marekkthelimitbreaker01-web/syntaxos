@@ -2,7 +2,7 @@
 
 Original project files are GPL-3.0-or-later except daemon/ (GPL-3.0-only).
 Keep upstream licenses and copyright notices intact.
-Stop after Milestone 4 until reviewed. Keep reports short. Paste raw checks.
+Stop after Milestone 5 until reviewed. Keep reports short. Paste raw checks.
 Check local files, tools or upstream docs first. Flag unknowns UNVERIFIED:
 and leave them inactive. Reject placebo claims. Never format disks or install
 AUR packages before showing PKGBUILD diffs. Heavy builds only on GitHub Actions.

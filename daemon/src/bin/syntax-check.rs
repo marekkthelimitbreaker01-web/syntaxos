@@ -184,7 +184,7 @@ fn main() {
         "Free disk",
         free_gib(Path::new("/")).map(|g| (g >= 16, format!("{g} GiB /"))),
     );
-    // Minimal PCI allowlist in lib.rs pending forked chwd TOML rules.
+    // Exact PCI matches only. Unknown devices remain unclassified.
     let cards = gpus(Path::new("/sys/bus/pci/devices"));
     if cards.is_empty() {
         show("GPU", None);

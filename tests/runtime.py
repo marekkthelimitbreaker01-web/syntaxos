@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     repo = root / "daemon"
     shutil.copytree("daemon", repo, ignore=shutil.ignore_patterns("target"))
+    shutil.copytree("profiles", root / "profiles")
     source = repo / "src/main.rs"
     data = source.read_text()
     for old, new in [("/sys/devices/system/cpu/cpufreq", "cpu"),

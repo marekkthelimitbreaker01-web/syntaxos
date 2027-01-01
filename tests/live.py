@@ -35,9 +35,19 @@ with tempfile.TemporaryDirectory() as folder:
         assert stat.S_IMODE(config.stat().st_mode) == 0o644
     assert (stage / "packages.x86_64").read_text().splitlines().count("xorg-xsetroot") == 1
     print("stage: UTC symlink / hostname / locale / keymap / xorg-xsetroot PASS")
+    packages = (stage / "packages.x86_64").read_text().splitlines()
+    for package in ("rofi", "networkmanager", "alsa-utils", "xterm"):
+        assert packages.count(package) == 1
+    assert not {"ananicy-cpp", "gamemode", "game-performance", "syntax-settings"} & set(packages)
+    desktop = root / "usr/share/applications/syntax-ctl.desktop"
+    assert desktop.read_bytes() == Path("ui/i3/syntax-ctl.desktop").read_bytes()
+    assert (root / "usr/share/licenses/syntax-rt/upstream.md").read_bytes() == Path("docs/upstream.md").read_bytes()
+    assert not list(root.rglob("*syntax*.rules"))
+    print("stage: launcher / controls / attribution / no optional settings PASS")
     checks = {
         "syntax-rt": "daemon/target/release",
         "syntax-theme": "daemon/target/release",
+        "syntax-ctl": "daemon/target/release",
         "syntax-check": "daemon/target/release",
         "syntax-maint": "scripts",
         "syntax-x11-session": "scripts",
@@ -61,7 +71,7 @@ with tempfile.TemporaryDirectory() as folder:
             test "${file_permissions[$key]}" = 0:0:755
         done
     """, "verify", stage], check=True)
-    print("stage: 5 executables 0755 / profile modes / sysusers / tmpfiles / ZRAM / no CPU service PASS")
+    print("stage: 6 executables 0755 / profile modes / sysusers / tmpfiles / ZRAM / no CPU service PASS")
     for home in (root / "root", root / "etc/skel"):
         assert (home / ".config/i3/config").read_bytes() == Path("ui/i3/config").read_bytes()
         init = home / ".xinitrc"
@@ -91,7 +101,7 @@ with tempfile.TemporaryDirectory() as folder:
 
     merge = f"xrdb -nocpp -merge {generated}/Xresources"
     assert run() == ["theme apply slate", merge]
-    for name in ("i3.include", "i3bar.include", "Xresources", "i3status.conf"):
+    for name in ("i3.include", "i3bar.include", "Xresources", "i3status.conf", "rofi.rasi"):
         (generated / name).unlink()
         assert run() == ["theme apply slate", merge]
         assert (generated / name).is_file()
@@ -108,6 +118,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert run() == [merge, "fc-list", "fc-cache -f", paper]
     env["FONTS"] = "IBM Plex Sans\nJetBrains Mono\n"
     assert run() == [merge, "fc-list", paper]
+    script(mock / "i3-msg", 'echo "i3-msg $*" >> "$LOG"')
+    log.write_text("")
+    sp.run([bins / "syntax-x11-session", "--reload"], env=env, check=True)
+    assert log.read_text().splitlines() == [merge, "fc-list", paper, "i3-msg reload"]
+    print("X11 mock: theme reload without restarting i3 PASS")
     (mock / "fc-list").unlink()
     assert run() == [merge, paper]
     (mock / "fc-cache").unlink()

@@ -2,7 +2,7 @@
 set -eu
 # Match the include paths in the shipped i3 configuration.
 generated="${HOME:?HOME is required}/.config/syntaxos/generated"
-for file in i3.include i3bar.include Xresources i3status.conf; do
+for file in i3.include i3bar.include Xresources i3status.conf rofi.rasi; do
     if [ ! -s "$generated/$file" ]; then
         case ${XDG_CONFIG_HOME:-} in
             /*) syntax-theme apply slate --out "$generated" ;;
@@ -32,4 +32,5 @@ if command -v xsetroot >/dev/null 2>&1; then
         break
     done < "$generated/Xresources"
 fi
+if [ "${1:-}" = --reload ]; then exec i3-msg reload; fi
 exec i3

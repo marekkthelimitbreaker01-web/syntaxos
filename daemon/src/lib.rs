@@ -47,19 +47,13 @@ impl Gpu {
         format!("{} {}", self.id, self.driver)
     }
     pub fn profile(&self) -> Option<&'static str> {
-        // Minimal PCI stub pending forked chwd TOML rules. Never infer support from vendor alone.
-        Some(match self.id.as_str() {
-            "10de:104a" | "10de:0de7" | "10de:0f03" => "nvidia-390xx",
-            "10de:1180" => "nvidia-470xx",
-            "10de:13c2" | "10de:1c82" | "10de:1b80" => "nvidia-580xx",
-            "10de:1e04" | "10de:1f82" | "10de:2206" | "10de:2484" | "10de:2684" | "10de:2b85" => {
-                "nvidia-open"
-            }
-            "8086:0412" | "8086:0416" => "intel-hasvk",
-            "1002:73bf" | "1002:67df" | "1002:731f" | "1002:73df" | "1002:73ff" | "1002:744c"
-            | "1002:15bf" => "amd-radv",
-            _ => return None,
-        })
+        // Restricted TOML subset checked against tomllib in tests/verify.py.
+        include_str!("../../profiles/gpu/pci-map.toml")
+            .lines()
+            .find_map(|row| {
+                let (id, profile) = row.split_once(" = ")?;
+                (id.trim_matches('"') == self.id).then(|| profile.trim_matches('"'))
+            })
     }
 }
 pub fn gpus(root: &Path) -> Vec<Gpu> {
@@ -80,4 +74,35 @@ pub fn gpus(root: &Path) -> Vec<Gpu> {
             Some(Gpu { path, id, driver })
         })
         .collect()
+}
+
+#[test]
+fn pci_generations() {
+    for (branch, ids) in [
+        ("nvidia-390xx", "10de:104a 10de:0de7 10de:06c0"),
+        ("nvidia-470xx", "10de:1180 10de:0fc6"),
+        (
+            "nvidia-580xx",
+            "10de:13c2 10de:1340 10de:1b80 10de:1c82 10de:1d81 10de:1db1",
+        ),
+        (
+            "nvidia-open",
+            "10de:1e04 10de:1f82 10de:2206 10de:2484 10de:2684 10de:2685 10de:2b85 10de:2c02",
+        ),
+        ("intel-hasvk", "8086:0412 8086:0416 8086:0d26"),
+        (
+            "amd-radv",
+            "1002:67df 1002:731f 1002:73bf 1002:744c 1002:15bf",
+        ),
+        ("", "10de:ffff 8086:104a 1002:0412 0000:0000"),
+    ] {
+        for id in ids.split_whitespace() {
+            let gpu = Gpu {
+                path: PathBuf::new(),
+                id: id.into(),
+                driver: String::new(),
+            };
+            assert_eq!(gpu.profile().unwrap_or_default(), branch, "{id}");
+        }
+    }
 }

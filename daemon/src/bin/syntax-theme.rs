@@ -190,6 +190,28 @@ XTerm*internalBorder: 6
 }}
 "
     );
+    let rofi = format!(
+        r#"* {{
+    font: "{ui} 11";
+    background-color: transparent;
+    text-color: #{text};
+}}
+window {{
+    background-color: #{bg};
+    border: {width}px;
+    border-color: #{border};
+    border-radius: {radius}px;
+    padding: 10px;
+}}
+mainbox {{ children: [ inputbar, listview ]; spacing: 6px; }}
+inputbar {{ children: [ entry ]; background-color: #{surface}; padding: 6px; }}
+entry {{ placeholder: "Search"; placeholder-color: #{dim}; }}
+listview {{ lines: 8; columns: 1; }}
+element {{ padding: 6px; }}
+element selected {{ background-color: #{hi}; text-color: #{accent}; }}
+element-text {{ text-color: inherit; highlight: bold; }}
+"#
+    );
     let foot = format!(
         "[main]
 font={mono}
@@ -221,6 +243,7 @@ radius={radius}
     for (name, body) in [
         ("theme.lua", lua),
         ("i3.include", i3),
+        ("rofi.rasi", rofi),
         ("Xresources", resources),
         ("i3bar.include", bar),
         (

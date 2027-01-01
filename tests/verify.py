@@ -1,13 +1,15 @@
 """Offline smoke checks. Run from the repository root after cargo build --release."""
 import configparser
 import os
+import re
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
 import tomllib
 
 THEME = Path("daemon/target/release/syntax-theme").resolve()
-profiles = {p.stem: tomllib.loads(p.read_text()) for p in Path("profiles/gpu").glob("*.toml")}
+profiles = {p.stem: tomllib.loads(p.read_text()) for p in Path("profiles/gpu").glob("*.toml") if p.stem != "pci-map"}
 assert set(profiles) == {"nvidia-"+x for x in ("390xx", "470xx", "580xx", "open")} | {"amd-radv", "intel-hasvk"}
 for name, profile in profiles.items():
     assert profile["name"] == name and profile["packages"]
@@ -21,6 +23,20 @@ assert {"linux-lts", "linux-lts-headers", "nvidia-390xx-dkms", "nvidia-390xx-uti
 assert profiles["amd-radv"]["env"]["AMD_VULKAN_ICD"] == "RADV"
 assert profiles["intel-hasvk"]["fallbacks"] == ["DXVK 1.10.3", "Proton-Sarek"]
 print("6 GPU profiles TOML + policy PASS")
+
+mapping = Path("profiles/gpu/pci-map.toml").read_text()
+pci = tomllib.loads(mapping)["pci"]
+assert set(pci.values()) == set(profiles)
+for key, value in pci.items():
+    assert re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", key)
+    assert f'"{key}" = "{value}"' in mapping.splitlines()
+    assert key.startswith({"amd": "1002:", "intel": "8086:", "nvidia": "10de:"}[value.split("-")[0]])
+print(len(pci), "PCI mappings PASS")
+config = Path("ui/i3/config").read_text()
+for key in ("space", "d"):
+    assert f'bindsym $mod+{key} exec --no-startup-id rofi -show drun -theme "$HOME/.config/syntaxos/generated/rofi.rasi"' in config
+assert "bindsym $mod+m exec --no-startup-id xterm -e syntax-ctl" in config
+assert "Exec=xterm -e syntax-ctl" in Path("ui/i3/syntax-ctl.desktop").read_text()
 
 with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)
@@ -58,6 +74,18 @@ with tempfile.TemporaryDirectory() as directory:
         for key in ("focused", "unfocused", "focused_inactive", "urgent", "background"):
             assert "client."+key+" " in i3
         assert data["accent"] in (out / "theme.lua").read_text()
+        rasi = (out / "rofi.rasi").read_text()
+        for token in ("bg", "text", "surface", "accent", "border"):
+            assert data[token] in rasi
+        assert f"border: {data['border_width']}px;" in rasi
+        assert f"border-radius: {data['radius']}px;" in rasi
+        if shutil.which("rofi"):
+            subprocess.run(["rofi", "-rasi-validate", out / "rofi.rasi"], env=env, check=True)
+            print(name, "rofi -rasi-validate PASS")
+        if shutil.which("i3"):
+            subprocess.run(["i3", "-C", "-c", Path("ui/i3/config").resolve()],
+                           env=dict(env, HOME=str(mock)), check=True)
+            print(name, "i3 -C PASS")
         bar = (out / "i3bar.include").read_text()
         assert "height 26" in bar and data["surface"] in bar and data["accent"] in bar
         assert (out / "i3status.conf").read_bytes() == Path("ui/i3/i3status.conf").read_bytes()

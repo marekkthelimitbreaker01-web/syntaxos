@@ -6,6 +6,7 @@ pkgdesc='SyntaxOS runtime, themes and preflight'
 arch=('x86_64')
 license=('GPL-3.0-only')
 depends=('glibc' 'libgcc' 'coreutils' 'systemd')
+optdepends=('xterm: control menu' 'i3-wm: X11 session' 'rofi: launcher' 'alsa-utils: mixer' 'networkmanager: Wi-Fi' 'pacman-contrib: maintenance')
 makedepends=('rust')
 
 prepare() {
@@ -13,7 +14,7 @@ prepare() {
     [[ $root = /* && -f $root/daemon/Cargo.lock ]] || return 1
     mkdir -p "$srcdir/project/daemon" "$srcdir/project/packaging"
     cp -R "$root/daemon/src" "$root/daemon/Cargo.toml" "$root/daemon/Cargo.lock" "$srcdir/project/daemon/"
-    cp -R "$root/ui" "$srcdir/project/"
+    cp -R "$root/ui" "$root/profiles" "$root/scripts" "$root/docs" "$srcdir/project/"
     cp -R "$root/packaging/system" "$srcdir/project/packaging/"
 }
 
@@ -29,9 +30,15 @@ check() {
 
 package() {
     local bin
-    for bin in syntax-rt syntax-theme syntax-check; do
+    for bin in syntax-rt syntax-theme syntax-check syntax-ctl; do
         install -Dm755 "$srcdir/target/release/$bin" "$pkgdir/usr/bin/$bin"
     done
+    cd "$srcdir/project"
+    for bin in syntax-maint syntax-x11-session; do
+        install -Dm755 "scripts/$bin" "$pkgdir/usr/bin/$bin"
+    done
+    install -Dm644 ui/i3/syntax-ctl.desktop "$pkgdir/usr/share/applications/syntax-ctl.desktop"
+    install -Dm644 docs/upstream.md "$pkgdir/usr/share/licenses/$pkgname/upstream.md"
     cd "$srcdir/project/packaging/system"
     install -Dm644 syntax-rt.sysusers "$pkgdir/usr/lib/sysusers.d/syntax-rt.conf"
     install -Dm644 syntax-rt.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/syntax-rt.conf"

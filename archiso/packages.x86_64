@@ -16,6 +16,8 @@ mesa
 i3-wm
 i3status
 xterm
+rofi
+alsa-utils
 ttf-ibm-plex
 ttf-jetbrains-mono
 networkmanager

@@ -1,0 +1,24 @@
+# UNVERIFIED: optional local test package. Not installed by the image.
+pkgname=syntax-settings
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Optional VM, disk and HDA settings'
+arch=('any')
+license=('GPL-3.0-only')
+depends=('systemd' 'util-linux')
+prepare() {
+    local root=${SYNTAXOS_ROOT:?Set SYNTAXOS_ROOT}
+    [[ $root = /* ]] || return 1
+    cp -R "$root/packaging/system/settings" "$srcdir/"
+    cp "$root/docs/upstream.md" "$root/LICENSE" "$srcdir/"
+}
+package() {
+    local rule
+    cd "$srcdir/settings"
+    install -Dm644 70-syntax.conf "$pkgdir/usr/lib/sysctl.d/70-syntax.conf"
+    for rule in *.rules; do
+        install -Dm644 "$rule" "$pkgdir/usr/lib/udev/rules.d/$rule"
+    done
+    install -Dm755 syntax-audio "$pkgdir/usr/lib/udev/syntax-audio"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" ../LICENSE ../upstream.md
+}
