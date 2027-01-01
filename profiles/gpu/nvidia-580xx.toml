@@ -1,0 +1,4 @@
+name = "nvidia-580xx"
+family = "Maxwell / Pascal"
+packages = ["nvidia-580xx-dkms", "nvidia-580xx-utils", "lib32-nvidia-580xx-utils", "nvidia-580xx-settings"]
+# UNVERIFIED: AUR PKGBUILD review and kernel compatibility pending.

@@ -1,0 +1,6 @@
+name = "amd-radv"
+driver = "radv"
+packages = ["vulkan-radeon", "lib32-vulkan-radeon"]
+
+[env]
+AMD_VULKAN_ICD = "RADV"

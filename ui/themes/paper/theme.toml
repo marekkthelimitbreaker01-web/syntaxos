@@ -1,0 +1,18 @@
+mode = "light"
+radius = 4
+border_width = 1
+bar_height = 26
+bg = "#f7f6f2"
+surface = "#ffffff"
+surface_hi = "#e7e8ea"
+border = "#c2c6cc"
+text = "#1c2027"
+text_dim = "#59616c"
+accent = "#235ca5"
+ok = "#226f46"
+warn = "#845600"
+err = "#b72c38"
+
+[font]
+ui = "IBM Plex Sans"
+mono = "JetBrains Mono"

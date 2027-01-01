@@ -1,0 +1,12 @@
+# UNVERIFIED: real cpufreq permissions and CPU hotplug. Do not enable by default.
+[Unit]
+Description=SyntaxOS CPU policy access
+After=systemd-tmpfiles-setup.service
+ConditionPathIsDirectory=/sys/devices/system/cpu/cpufreq
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -ec 'for node in /sys/devices/system/cpu/cpufreq/policy[0-9]*/scaling_governor /sys/devices/system/cpu/cpufreq/policy[0-9]*/energy_performance_preference; do [ -f "$$node" ] || continue; /usr/bin/chgrp syntax-rt "$$node"; /usr/bin/chmod 0660 "$$node"; done'
+
+[Install]
+WantedBy=multi-user.target

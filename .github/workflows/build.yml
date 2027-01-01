@@ -1,0 +1,86 @@
+name: SyntaxOS draft
+'on':
+  workflow_dispatch:
+    inputs:
+      build_iso:
+        description: Build live ISO draft
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo build --manifest-path daemon/Cargo.toml --release --locked
+      - run: cargo test --manifest-path daemon/Cargo.toml --locked
+      - run: python3 bench/ab_bench.py --self-test
+      - run: ./daemon/target/release/syntax-rt status
+      - run: ./daemon/target/release/syntax-check
+      - run: |
+          for theme in slate graphite paper; do
+            ./daemon/target/release/syntax-theme apply "$theme" --out "$RUNNER_TEMP/$theme" || exit 1
+          done
+      - run: python3 tests/verify.py
+      - run: python3 tests/runtime.py
+      - run: sh -n scripts/syntax-maint && python3 tests/maint.py
+      - run: sh -n scripts/syntax-x11-session && sh -n archiso/stage.sh
+      - run: python3 tests/live.py
+      - run: bash -n archiso/profiledef.sh && bash -n packaging/syntax-rt/PKGBUILD
+
+  # UNVERIFIED: ISO build and boot. Trusted manual dispatch only.
+  archiso-draft:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_iso
+    needs: smoke
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build live draft
+        run: |
+          mkdir -p out
+          docker run --rm --privileged \
+            --volume "$PWD/archiso:/src/archiso:ro" \
+            --volume "$PWD/daemon:/build/daemon:ro" \
+            --volume "$PWD/packaging/system:/src/packaging/system:ro" \
+            --volume "$PWD/ui:/build/ui:ro" \
+            --volume "$PWD/scripts:/src/scripts:ro" \
+            --volume "$PWD/out:/out" \
+            archlinux:latest bash -euc '
+              pacman -Syu --noconfirm --needed archiso libisoburn squashfs-tools diffutils rust
+              cd /build/daemon
+              cargo build --release --locked --bins --target-dir /tmp/target
+              cd /src
+              # Expose the build at the paths expected by stage.sh.
+              mkdir daemon
+              ln -s /tmp/target daemon/target
+              ln -s /build/ui ui
+              stage=/tmp/syntaxos
+              sh archiso/stage.sh /usr/share/archiso/configs/baseline "$stage"
+              mkarchiso -v -w /tmp/work -o /out "$stage"
+              images=(/out/*.iso)
+              test "${#images[@]}" -eq 1
+              test -s "${images[0]}"
+              xorriso -indev "${images[0]}" -osirrox on -extract /arch/x86_64/airootfs.sfs /tmp/live.sfs
+              cd "$stage/airootfs"
+              files=(usr/bin/syntax-* usr/lib/sysusers.d/syntax-rt.conf
+                     usr/lib/tmpfiles.d/syntax-rt.conf etc/systemd/zram-generator.conf
+                     {root,etc/skel}/{.xinitrc,.config/i3/config})
+              unsquashfs -dest /tmp/check /tmp/live.sfs "${files[@]}"
+              for file in "${files[@]}"; do
+                cmp "$file" "/tmp/check/$file"
+              done
+              for exe in usr/bin/syntax-* root/.xinitrc etc/skel/.xinitrc; do
+                test "$(stat -c %a "/tmp/check/$exe")" = 755
+              done
+            '
+          (cd out && sha256sum ./*.iso > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: syntaxos-live-draft
+          path: out/
+          if-no-files-found: error

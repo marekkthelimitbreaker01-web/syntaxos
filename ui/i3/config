@@ -1,0 +1,22 @@
+# i3 config file (v4)
+set $mod Mod4
+include ~/.config/syntaxos/generated/i3.include
+floating_modifier $mod
+bindsym $mod+Return exec --no-startup-id env XENVIRONMENT="$HOME/.config/syntaxos/generated/Xresources" xterm
+bindsym $mod+Shift+q kill
+bindsym $mod+f fullscreen toggle
+bindsym $mod+Shift+c reload
+bindsym $mod+Shift+e exit
+bindsym $mod+Left focus left
+bindsym $mod+Right focus right
+bindsym $mod+Up focus up
+bindsym $mod+Down focus down
+bindsym $mod+1 workspace 1
+bindsym $mod+2 workspace 2
+bindsym $mod+3 workspace 3
+bindsym $mod+Shift+1 move container to workspace 1
+bindsym $mod+Shift+2 move container to workspace 2
+bindsym $mod+Shift+3 move container to workspace 3
+
+# i3 launches i3bar from the generated bar block.
+include ~/.config/syntaxos/generated/i3bar.include

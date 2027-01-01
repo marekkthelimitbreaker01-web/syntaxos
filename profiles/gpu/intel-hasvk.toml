@@ -1,0 +1,6 @@
+name = "intel-hasvk"
+family = "Haswell"
+packages = ["vulkan-intel", "lib32-vulkan-intel"]
+vulkan = "partial"
+# UNVERIFIED: game compatibility. Candidates only.
+fallbacks = ["DXVK 1.10.3", "Proton-Sarek"]

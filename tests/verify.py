@@ -1,0 +1,83 @@
+"""Offline smoke checks. Run from the repository root after cargo build --release."""
+import configparser
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import tomllib
+
+THEME = Path("daemon/target/release/syntax-theme").resolve()
+profiles = {p.stem: tomllib.loads(p.read_text()) for p in Path("profiles/gpu").glob("*.toml")}
+assert set(profiles) == {"nvidia-"+x for x in ("390xx", "470xx", "580xx", "open")} | {"amd-radv", "intel-hasvk"}
+for name, profile in profiles.items():
+    assert profile["name"] == name and profile["packages"]
+    assert "nvidia-drm.fbdev=1" not in str(profile)
+for branch in ("390xx", "470xx"):
+    assert profiles["nvidia-"+branch]["session"] == "X11"
+fermi = profiles["nvidia-390xx"]
+assert fermi["desktop"] == "i3" and not fermi["vulkan"]
+assert {"linux-lts", "linux-lts-headers", "nvidia-390xx-dkms", "nvidia-390xx-utils",
+        "lib32-nvidia-390xx-utils", "nvidia-390xx-settings"} <= set(fermi["packages"])
+assert profiles["amd-radv"]["env"]["AMD_VULKAN_ICD"] == "RADV"
+assert profiles["intel-hasvk"]["fallbacks"] == ["DXVK 1.10.3", "Proton-Sarek"]
+print("6 GPU profiles TOML + policy PASS")
+
+with tempfile.TemporaryDirectory() as directory:
+    base = Path(directory)
+    env = dict(os.environ, HOME=directory, XDG_CONFIG_HOME=str(base / "cfg"))
+    out = base / "cfg/syntaxos/generated"
+
+    def apply(name, success=True):
+        result = subprocess.run([THEME, "apply", name], env=env, capture_output=True)
+        assert (result.returncode == 0) == success, result.stderr
+
+    for name in ("slate", "graphite", "paper"):
+        apply(name)
+        src = Path("ui/themes", name, "theme.toml").read_text()
+        data = tomllib.loads(src)
+        mode = "light" if name == "paper" else "dark"
+        assert data["mode"] == mode
+        for app in ("foot", "fuzzel"):
+            cfg = configparser.ConfigParser()
+            cfg.read(out / (app + ".ini"))
+            if app == "foot":
+                assert cfg["main"]["initial-color-theme"] == mode
+                assert cfg["colors-"+mode]["background"] == data["bg"][1:]
+            else:
+                assert cfg["colors"]["match"] == cfg["colors"]["selection-match"] == data["accent"][1:]+"ff"
+                assert cfg["border"].getint("width") == data["border_width"]
+                assert cfg["border"].getint("radius") == data["radius"]
+        i3 = (out / "i3.include").read_text()
+        for key in ("focused", "unfocused", "focused_inactive", "urgent", "background"):
+            assert "client."+key+" " in i3
+        assert data["accent"] in (out / "theme.lua").read_text()
+        bar = (out / "i3bar.include").read_text()
+        assert "height 26" in bar and data["surface"] in bar and data["accent"] in bar
+        assert (out / "i3status.conf").read_bytes() == Path("ui/i3/i3status.conf").read_bytes()
+        resources = (out / "Xresources").read_text()
+        assert f"XTerm*background: {data['bg']}" in resources
+        assert data["font"]["mono"] in resources
+        print(name, "TOML + render + xterm + i3bar PASS")
+
+    override = out.parent / "themes/slate/theme.toml"
+    override.parent.mkdir(parents=True)
+    override.write_text(src.replace("radius = 4", "radius = 0"))
+    apply("slate")
+    assert "radius=0" in (out / "fuzzel.ini").read_text()
+    assert "colors-light" in (out / "foot.ini").read_text()
+    override.write_text("invalid")
+    apply("slate", False)
+    apply("../paper", False)
+    (out / "foot.ini").unlink()
+    (out / "foot.ini").mkdir()
+    apply("paper", False)
+    assert not list(out.glob(".foot.ini.*"))
+    del env["XDG_CONFIG_HOME"]
+    apply("graphite")
+    assert (base / ".config/syntaxos/generated/theme.lua").exists()
+    print("override / malformed / traversal / temp cleanup / HOME PASS")
+
+site = Path("ui/site/index.html").read_text()
+assert all(x not in site.lower() for x in ("<script", "http:", "https:", "gradient("))
+assert site.count('<a ') == 4
+print("static homepage PASS")

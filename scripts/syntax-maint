@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+export LC_ALL=C
+mode=-d
+case "$#:${1-}" in
+    0:|1:--dry-run) ;;
+    1:--apply) mode=-r ;;
+    *) echo 'usage: syntax-maint [--dry-run|--apply]' >&2; exit 2 ;;
+esac
+for tool in pacman-conf df paccache pacdiff pacman; do
+    command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 1; }
+done
+# A single retention choice is unsafe across different cache filesystems.
+cache=$(pacman-conf CacheDir)
+case "$cache" in
+    *'
+'*) echo 'multiple cache paths' >&2; exit 1 ;;
+    /*) ;;
+    *) echo 'invalid cache path' >&2; exit 1 ;;
+esac
+report=$(df -Pk "$cache")
+line=$(printf '%s\n' "$report" | sed -n '2p')
+set -f
+set -- $line
+case ${4-} in ''|*[!0-9]*) echo 'invalid free space' >&2; exit 1 ;; esac
+case ${5-} in *%) ;; *) echo 'invalid df columns' >&2; exit 1 ;; esac
+keep=2
+if [ "$4" -lt 41943040 ]; then keep=1; fi
+printf 'Cache %s -k%s\n' "$mode" "$keep"
+printf 'Pending\n'
+pacdiff -o
+printf 'Foreign\n'
+# pacman returns 1 for no matches. Confirm its database is readable.
+foreign=$(pacman -Qm 2>&1) || {
+    rc=$?
+    if [ "$rc" -ne 1 ] || [ -n "$foreign" ]; then
+        printf '%s\n' "$foreign" >&2
+        exit "$rc"
+    fi
+    pacman -Q >/dev/null
+}
+if [ -n "$foreign" ]; then printf '%s\n' "$foreign"; fi
+paccache "$mode" "-k$keep"
