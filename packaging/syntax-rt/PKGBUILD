@@ -1,12 +1,12 @@
 # UNVERIFIED: local source draft. Set SYNTAXOS_ROOT to the absolute repository root.
 pkgname=syntax-rt
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='SyntaxOS runtime, themes and preflight'
 arch=('x86_64')
 license=('GPL-3.0-only')
-depends=('glibc' 'libgcc' 'coreutils' 'systemd')
-optdepends=('xterm: control menu' 'i3-wm: X11 session' 'rofi: launcher' 'alsa-utils: mixer' 'networkmanager: Wi-Fi' 'pacman-contrib: maintenance')
+depends=('python' 'glibc' 'libgcc' 'coreutils' 'systemd')
+optdepends=('mangohud: benchmark capture' 'xterm: control menu' 'i3-wm: X11 session' 'rofi: launcher' 'alsa-utils: mixer' 'networkmanager: Wi-Fi' 'pacman-contrib: maintenance')
 makedepends=('rust')
 
 prepare() {
@@ -14,7 +14,7 @@ prepare() {
     [[ $root = /* && -f $root/daemon/Cargo.lock ]] || return 1
     mkdir -p "$srcdir/project/daemon" "$srcdir/project/packaging"
     cp -R "$root/daemon/src" "$root/daemon/Cargo.toml" "$root/daemon/Cargo.lock" "$srcdir/project/daemon/"
-    cp -R "$root/ui" "$root/profiles" "$root/scripts" "$root/docs" "$srcdir/project/"
+    cp -R "$root/bench" "$root/ui" "$root/profiles" "$root/scripts" "$root/docs" "$srcdir/project/"
     cp -R "$root/packaging/system" "$srcdir/project/packaging/"
 }
 
@@ -34,9 +34,10 @@ package() {
         install -Dm755 "$srcdir/target/release/$bin" "$pkgdir/usr/bin/$bin"
     done
     cd "$srcdir/project"
-    for bin in syntax-maint syntax-x11-session syntax-menu syntax-wallpaper syntax-install syntax-terminal syntax-desktop-theme syntax-session; do
+    for bin in syntax-bench syntax-maint syntax-x11-session syntax-menu syntax-wallpaper syntax-install syntax-terminal syntax-desktop-theme syntax-session; do
         install -Dm755 "scripts/$bin" "$pkgdir/usr/bin/$bin"
     done
+    install -Dm644 bench/ab_bench.py "$pkgdir/usr/share/syntaxos/bench/ab_bench.py"
     install -Dm644 ui/applications/syntax-ctl.desktop "$pkgdir/usr/share/applications/syntax-ctl.desktop"
     install -Dm644 ui/applications/syntax-install.desktop "$pkgdir/usr/share/applications/syntax-install.desktop"
     install -Dm644 docs/upstream.md "$pkgdir/usr/share/licenses/$pkgname/upstream.md"

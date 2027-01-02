@@ -1,0 +1,37 @@
+--- a/PKGBUILD
++++ b/PKGBUILD
+@@ -6,12 +6,12 @@
+ pkgbase=nvidia-390xx-settings
+ pkgname=('nvidia-390xx-settings' 'libxnvctrl-390xx')
+ pkgver=390.157
+-pkgrel=1
++pkgrel=1.1
+ pkgdesc='Tool for configuring the NVIDIA graphics driver, 390xx legacy branch'
+ url='https://github.com/NVIDIA/nvidia-settings'
+ arch=('x86_64')
+ license=('GPL2')
+-makedepends=('git' 'inetutils' 'jansson' 'gtk2' 'gtk3' 'libxv' 'libvdpau' 'nvidia-390xx-utils' 'libxext')
++makedepends=('git' 'inetutils' 'jansson' 'gtk3' 'libxv' 'libvdpau' 'libxext')
+ options=('staticlibs')
+ source=(nvidia-settings-${pkgver}.tar.gz::https://github.com/NVIDIA/nvidia-settings/archive/${pkgver}.tar.gz
+         libxnvctrl_so.patch
+@@ -24,6 +24,11 @@
+   cd nvidia-settings-${pkgver}
+   patch -p1 < "${srcdir}/libxnvctrl_so.patch"
+   patch -p1 < "${srcdir}/0001-nvidia-settings-Make-VDPAUDeviceFunctions-static-to-.patch"
++  # Arch no longer ships gtk2. Keep the GTK3 module and runtime driver dependency.
++  sed -i -e '/^ifndef GTK2_/,/^endif/d' \
++    -e '/^all:/s/$(GTK2LIB) //' -e '/^NVIDIA_GTKLIB_install:/s/$(GTK2LIB) //' \
++    -e '/$(INSTALL_LIB_ARGS) $(GTK2LIB)/,+1d' src/Makefile
++  ! grep -E '^(all:|NVIDIA_GTKLIB_install:).*GTK2LIB|INSTALL_LIB_ARGS.*GTK2LIB' src/Makefile
+ }
+ 
+ build() {
+@@ -53,7 +58,6 @@
+     -e 's/Icon=.*/Icon=nvidia-settings/' \
+     -i "${pkgdir}/usr/share/applications/nvidia-settings.desktop"
+ 
+-  rm "$pkgdir/usr/lib/libnvidia-gtk2.so.$pkgver"
+ }
+ 
+ package_libxnvctrl-390xx() {

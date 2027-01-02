@@ -39,6 +39,7 @@ with tempfile.TemporaryDirectory() as folder:
     for package in ("rofi", "networkmanager", "alsa-utils", "xterm", "feh", "i3lock", "gamemode"):
         assert packages.count(package) == 1
     assert not {"ananicy-cpp", "game-performance", "syntax-settings"} & set(packages)
+    assert (root / "usr/share/syntaxos/bench/ab_bench.py").read_bytes() == Path("bench/ab_bench.py").read_bytes()
     desktop = root / "usr/share/applications/syntax-ctl.desktop"
     assert desktop.read_bytes() == Path("ui/applications/syntax-ctl.desktop").read_bytes()
     assert (root / "usr/share/licenses/syntax-rt/upstream.md").read_bytes() == Path("docs/upstream.md").read_bytes()
@@ -77,6 +78,7 @@ with tempfile.TemporaryDirectory() as folder:
         "syntax-menu": "scripts",
         "syntax-wallpaper": "scripts",
         "syntax-install": "scripts",
+        "syntax-bench": "scripts",
         "syntax-maint": "scripts",
         "syntax-x11-session": "scripts",
     }
@@ -99,7 +101,7 @@ with tempfile.TemporaryDirectory() as folder:
             test "${file_permissions[$key]}" = 0:0:755
         done
     """, "verify", stage], check=True)
-    print("stage: 12 executables 0755 / profile modes / sysusers / tmpfiles / ZRAM / no CPU service PASS")
+    print("stage: 13 executables 0755 / profile modes / sysusers / tmpfiles / ZRAM / no CPU service PASS")
     for home in (root / "root", root / "etc/skel"):
         assert (home / ".config/i3/config").read_bytes() == Path("ui/i3/config").read_bytes()
         for name in ("kdeglobals", "kwinrc"):

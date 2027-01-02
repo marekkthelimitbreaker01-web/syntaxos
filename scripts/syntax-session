@@ -1,6 +1,11 @@
 #!/bin/sh
 # SDDM ExecStartPre. Seed only the first login.
 set -eu
+if command -v fc-cache >/dev/null && command -v fc-list >/dev/null; then
+    if ! fc-list | (IFS= read -r font || [ -n "$font" ]); then
+        fc-cache -f || echo "font cache refresh failed" >&2
+    fi
+fi
 state=/var/lib/sddm/state.conf
 live=/run/archiso/bootmnt/arch/x86_64/airootfs.sfs
 if [ -s "$state" ] && [ ! -f "$live" ]; then exit 0; fi

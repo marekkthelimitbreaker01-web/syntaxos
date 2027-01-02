@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=SyntaxOS Control
 Type=Application
+Icon=preferences-system
 Exec=syntax-terminal syntax-ctl
 Terminal=false
 Categories=System;

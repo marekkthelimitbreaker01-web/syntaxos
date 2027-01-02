@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=Install SyntaxOS
 Type=Application
+Icon=system-software-install
 Exec=syntax-terminal syntax-install
 Terminal=false
 Categories=System;

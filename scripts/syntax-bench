@@ -1,0 +1,59 @@
+#!/bin/sh
+# Wrappers must exec their arguments unchanged. Use env for a baseline.
+set -eu
+fail() { echo "$*" >&2; exit 2; }
+[ "$#" -ge 5 ] && [ "$4" = -- ] || fail 'syntax-bench OUT A_WRAPPER B_WRAPPER -- GAME [ARGS...]'
+out=$1 a=$2 b=$3
+shift 4
+case $out in /*) ;; *) out=$PWD/$out ;; esac
+case $out in *[,:=]*|*' '*) fail 'Use a simple output path' ;; esac
+base=$(dirname "$0")/..
+gate=$base/bench/ab_bench.py
+[ -f "$gate" ] || gate=$base/share/syntaxos/bench/ab_bench.py
+[ -r "$gate" ] || fail 'Missing comparator'
+for cmd in "$a" "$b" mangohud syntax-rt python3; do
+    command -v "$cmd" >/dev/null || fail "Missing: $cmd"
+done
+umask 077
+mkdir "$out" || fail 'Choose a new directory'
+unset MANGOHUD_CONFIGFILE MANGOHUD_PRESETSFILE MANGOHUD
+for run in A1 B1 B2 A2; do
+    case $run in A*) wrapper=$a ;; B*) wrapper=$b ;; esac
+    dir=$out/$run
+    mkdir "$dir"
+    echo "$run"
+    export MANGOHUD_CONFIG="autostart_log=10,log_duration=65,log_interval=0,output_folder=$dir"
+    "$wrapper" sh -ec '
+        {
+            uname -r
+            syntax-rt status
+            ops=/sys/kernel/sched_ext/root/ops
+            if [ -r "$ops" ]; then
+                printf "scx ops: "
+                cat "$ops"
+            else
+                echo "scx ops: n/a"
+            fi
+            if [ -r /proc/sys/kernel/sched_bore ]; then
+                printf "sched_bore: "
+                cat /proc/sys/kernel/sched_bore
+            fi
+        } > "$0/status.txt"
+        exec mangohud "$@"
+    ' "$dir" "$@" || fail "$run failed"
+    [ -s "$dir/status.txt" ] || fail "$run missing status"
+    printf '%s\n%s\n' "$wrapper" "$MANGOHUD_CONFIG" >> "$dir/status.txt"
+    log=
+    for file in "$dir"/*.csv; do
+        case $file in *_summary.csv) continue ;; esac
+        [ -f "$file" ] && [ ! -L "$file" ] || fail "$run missing CSV"
+        [ -z "$log" ] || fail "$run multiple CSVs"
+        log=$file
+    done
+    [ -n "$log" ] || fail "$run summary only"
+    mv "$log" "$out/$run.csv"
+done
+code=0
+python3 "$gate" "$out/A1.csv" "$out/B1.csv" "$out/B2.csv" "$out/A2.csv" > "$out/verdict.txt" || code=$?
+cat "$out/verdict.txt"
+exit "$code"

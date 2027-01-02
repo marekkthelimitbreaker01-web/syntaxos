@@ -18,6 +18,7 @@ jobs:
       - run: cargo build --manifest-path daemon/Cargo.toml --release --locked
       - run: cargo test --manifest-path daemon/Cargo.toml --locked
       - run: python3 bench/ab_bench.py --self-test
+      - run: sh -n scripts/syntax-bench && python3 tests/bench_runner.py
       - run: ./daemon/target/release/syntax-rt status
       - run: ./daemon/target/release/syntax-check
       - run: |
@@ -59,6 +60,7 @@ jobs:
             --volume "$PWD/docs:/src/docs:ro" \
             --volume "$PWD/ui:/build/ui:ro" \
             --volume "$PWD/scripts:/src/scripts:ro" \
+            --volume "$PWD/bench:/src/bench:ro" \
             --volume "$PWD/out:/out" \
             archlinux:latest bash -euc '
               pacman -Syu --noconfirm --needed archiso grub dosfstools mtools libisoburn squashfs-tools diffutils rust
@@ -77,7 +79,7 @@ jobs:
               test -s "${images[0]}"
               xorriso -indev "${images[0]}" -osirrox on -extract /arch/x86_64/airootfs.sfs /tmp/live.sfs
               cd "$stage/airootfs"
-              files=(usr/bin/syntax-* usr/share/applications/syntax-*.desktop
+              files=(usr/bin/syntax-* usr/share/syntaxos/bench/ab_bench.py usr/share/applications/syntax-*.desktop
                      usr/share/backgrounds/syntaxos/slate.png usr/share/color-schemes/Syntax*.colors
                      usr/share/plasma/look-and-feel/org.syntaxos.slate.desktop/metadata.json
                      etc/skel/.config/{kdeglobals,kwinrc} etc/sddm.conf.d/10-syntax.conf usr/share/licenses/syntax-rt/upstream.md usr/lib/sysusers.d/syntax-rt.conf

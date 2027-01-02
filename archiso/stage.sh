@@ -19,9 +19,10 @@ printf '%s\n' KEYMAP=us > "$root/etc/vconsole.conf"
 for exe in syntax-rt syntax-theme syntax-check syntax-ctl; do
     install -Dm755 "daemon/target/release/$exe" "$root/usr/bin/$exe"
 done
-for exe in syntax-maint syntax-x11-session syntax-menu syntax-wallpaper syntax-install syntax-terminal syntax-desktop-theme syntax-session; do
+for exe in syntax-bench syntax-maint syntax-x11-session syntax-menu syntax-wallpaper syntax-install syntax-terminal syntax-desktop-theme syntax-session; do
     install -Dm755 "scripts/$exe" "$root/usr/bin/$exe"
 done
+install -Dm644 bench/ab_bench.py "$root/usr/share/syntaxos/bench/ab_bench.py"
 install -Dm644 packaging/system/syntax-rt.sysusers "$root/usr/lib/sysusers.d/syntax-rt.conf"
 install -Dm644 packaging/system/syntax-rt.tmpfiles "$root/usr/lib/tmpfiles.d/syntax-rt.conf"
 install -Dm644 packaging/system/zram-generator.conf "$root/etc/systemd/zram-generator.conf"

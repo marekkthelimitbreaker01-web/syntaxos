@@ -30,10 +30,29 @@ draft ships the standard Arch kernel and Mesa. No AUR driver is bundled.
 
 ## Source
 
-[Settings and PCI audit](upstream.md). Remaining source audits
+[Source audits](upstream.md). Remaining repository
 
-- CachyOS/linux-cachyos
-- CachyOS/kernel-patches
 - CachyOS/CachyOS-PKGBUILDS
 
 [Build and test](install.md)
+
+## Benchmark
+
+Warm the shader cache. Use the same repeatable scene for each run.
+Let it run for at least 75 seconds, then exit normally.
+Use a new output directory. A runs unchanged. B changes one setting.
+
+```sh
+syntax-bench results env ./variant-b -- ./game
+```
+
+Both wrappers must execute their arguments. Example B wrapper
+
+```sh
+#!/bin/sh
+exec syntax-rt run --no-shader-cap -- "$@"
+```
+
+Each launch skips 10 seconds and logs 65 seconds. Read `verdict.txt`.
+KEEP exits 0, REVERT 1, invalid capture 2. A kernel change requires a reboot
+and separate captures. This runner does not change kernels.

@@ -26,5 +26,6 @@ file_permissions=(
     ["/usr/bin/syntax-wallpaper"]="0:0:755"
     ["/usr/bin/syntax-install"]="0:0:755"
     ["/usr/bin/syntax-maint"]="0:0:755"
+    ["/usr/bin/syntax-bench"]="0:0:755"
     ["/usr/bin/syntax-x11-session"]="0:0:755"
 )

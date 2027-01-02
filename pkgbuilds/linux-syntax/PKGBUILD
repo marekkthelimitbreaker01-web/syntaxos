@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Source provenance and BORE notices: docs/upstream.md
+pkgname=linux-syntax
+pkgver=7.4.0
+pkgrel=1
+pkgdesc='SyntaxOS kernel'
+arch=(x86_64)
+license=(GPL-2.0-only)
+depends=(coreutils kmod mkinitcpio)
+makedepends=(bc binutils bison clang cpio flex gettext libelf lld llvm openssl pahole perl python tar xz zstd)
+options=('!strip' '!debug' '!lto')
+_tree=cachyos-7.4.0-5
+: "${SYNTAX_SCHED:=eevdf}" "${SYNTAX_MARCH:=x86-64}"
+source=("https://github.com/CachyOS/linux/releases/download/$_tree/$_tree.tar.gz" syntax.config)
+sha256sums=(529d5aba219a3b3541b235a80fc35b0a909222127a4ce88de23716e9ef693d26
+            0243bffac9282385065139f33427335df35dd9feacfa54700c6f7c0950353cc8)
+case $SYNTAX_SCHED in
+    eevdf) ;;
+    bore)
+        source+=(https://raw.githubusercontent.com/CachyOS/kernel-patches/cd5ed777eacadaf8b95e5ca8ed8881aba0453080/7.4/sched/0001-bore-cachy.patch)
+        sha256sums+=(6c9002da1f726f40f4e56be2565d343e72b15c20b99f2a2edc55d0e48815ccaf) ;;
+    *) return 1 ;;
+esac
+
+prepare() {
+    cd "$srcdir/$_tree"
+    if [[ $SYNTAX_SCHED == bore ]]; then
+        patch -p1 -F0 < "$srcdir/0001-bore-cachy.patch"
+    fi
+    scripts/kconfig/merge_config.sh -m arch/x86/configs/x86_64_defconfig "$srcdir/syntax.config"
+    local tier line
+    case $SYNTAX_MARCH in
+        x86-64) tier=1 ;;
+        v3|v4) tier=${SYNTAX_MARCH#v} ;;
+        znver4) tier=zen ;;
+        *) return 1 ;;
+    esac
+    scripts/config -d X86_NATIVE_CPU
+    if [[ $tier == zen ]]; then
+        scripts/config -d GENERIC_CPU -e MZEN4
+    else
+        scripts/config -d MZEN4 -e GENERIC_CPU --set-val X86_64_VERSION "$tier"
+    fi
+    make LLVM=1 olddefconfig
+    while IFS= read -r line; do
+        [[ $line == '# SPDX-'* ]] && continue
+        grep -Fxq "$line" .config || { echo "Missing: $line" >&2; return 1; }
+    done < "$srcdir/syntax.config"
+    if [[ $tier == zen ]]; then
+        grep -Fxq CONFIG_MZEN4=y .config || return 1
+    else
+        grep -Fxq CONFIG_X86_64_VERSION="$tier" .config || return 1
+    fi
+    if [[ $SYNTAX_SCHED == bore ]]; then
+        grep -Fxq CONFIG_SCHED_BORE=y .config
+    else
+        ! grep -Fxq CONFIG_SCHED_BORE=y .config
+    fi
+}
+
+build() {
+    cd "$srcdir/$_tree"
+    export KBUILD_BUILD_USER=syntaxos KBUILD_BUILD_HOST=syntaxos
+    make LLVM=1 -j"$(nproc)" all
+}
+
+package() {
+    cd "$srcdir/$_tree"
+    local release modules
+    release=$(make -s LLVM=1 kernelrelease)
+    modules="$pkgdir/usr/lib/modules/$release"
+    install -Dm644 "$(make -s LLVM=1 image_name)" "$modules/vmlinuz"
+    printf '%s\n' "$pkgname" > "$modules/pkgbase"
+    install -Dm644 .config "$pkgdir/usr/share/$pkgname/config"
+    make LLVM=1 INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 DEPMOD=/doesnt/exist modules_install
+    if [[ -L $modules/build ]]; then unlink "$modules/build"; fi
+}

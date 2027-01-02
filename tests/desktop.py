@@ -134,3 +134,17 @@ with tempfile.TemporaryDirectory() as tmp:
         state.unlink()
         autologin.unlink()
     print("SDDM mock: initial session / preserve choice / live-only autologin PASS")
+
+    state.write_text("saved")
+    stub("fc-cache", 'echo "fc-cache $*" >> "$LOG"')
+    stub("fc-list", "exit 0")
+    assert call("", "session") == ["fc-cache -f"]
+    stub("fc-list", "echo Plex")
+    assert not call("", "session")
+    print("SDDM mock: empty cache rebuilt / populated cache skipped PASS")
+
+for folder, app, icon in (("applications", "ctl", "preferences-system"),
+                          ("applications", "install", "system-software-install"),
+                          ("i3", "ctl", "preferences-system")):
+    assert ini(Path("ui") / folder / f"syntax-{app}.desktop")["Desktop Entry"]["Icon"] == icon
+print("desktop icons PASS")

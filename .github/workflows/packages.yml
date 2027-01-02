@@ -1,0 +1,52 @@
+name: SyntaxOS packages
+'on':
+  workflow_dispatch:
+    inputs:
+      kernel:
+        description: Build linux-syntax
+        type: boolean
+        default: false
+      scheduler:
+        description: Kernel scheduler
+        type: choice
+        options: [eevdf, bore]
+      march:
+        description: Target CPU (check the destination first)
+        type: choice
+        options: [x86-64, v3, v4, znver4]
+      legacy:
+        description: Private 390xx build and LTS check (review licenses first)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.kernel && inputs.legacy && '["base","kernel","legacy"]' || inputs.kernel && '["base","kernel"]' || inputs.legacy && '["base","legacy"]' || '["base"]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build local repository
+        env:
+          TARGET: ${{ matrix.target }}
+          SYNTAX_SCHED: ${{ inputs.scheduler }}
+          SYNTAX_MARCH: ${{ inputs.march }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$TARGET" = legacy ] && [ "$PRIVATE" != true ]; then
+            echo '390xx requires a private repository'
+            exit 1
+          fi
+          mkdir out
+          docker run --rm -e TARGET -e SYNTAX_SCHED -e SYNTAX_MARCH \
+            -v "$PWD:/src:ro" -v "$PWD/out:/out" archlinux:latest bash /src/packaging/packages.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: syntax-${{ matrix.target }}-${{ inputs.scheduler }}-${{ inputs.march }}
+          path: out/
+          if-no-files-found: error

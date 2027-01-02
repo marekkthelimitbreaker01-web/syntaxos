@@ -1,5 +1,6 @@
 [Desktop Entry]
 Type=Application
+Icon=preferences-system
 Name=SyntaxOS
 Exec=xterm -name syntax-ctl -e syntax-ctl
 Terminal=false
