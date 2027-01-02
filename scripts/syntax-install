@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# Offline UEFI install. Tests source this file and replace run/probe, never via env.
+set -euo pipefail
+shopt -s nullglob
+export LC_ALL=C
+media=/run/archiso/bootmnt
+efi=/usr/share/limine/BOOTX64.EFI
+mounts=()
+run() { command "$@"; }
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+probe() {
+    case $1 in
+        canonical) [[ -b $2 && ! -L $2 ]] && realpath -e -- "$2" ;;
+        identity) lsblk -dnro TYPE,RO,MAJ:MIN "$2" ;;
+        tree) lsblk -nrpo PATH,TYPE,MAJ:MIN,MOUNTPOINTS "$2" ;;
+        live) findmnt -nr -M "$media" -o MAJ:MIN ;;
+        root) findmnt -nr -M / -o MAJ:MIN ;;
+        parent) lsblk -dnro PKNAME "$2" ;;
+        uuid) blkid -p -s UUID -o value "$2" ;;
+        firmware) [[ -d /sys/firmware/efi/efivars ]] && command -v efibootmgr >/dev/null ;;
+        ready)
+            (( EUID == 0 )) || die 'Root required'
+            [[ $locked == yes || -t 0 ]] || die 'Password prompt needs a terminal'
+            local tool
+            for tool in sfdisk udevadm mkfs.fat mkfs.btrfs mount umount btrfs unsquashfs \
+                genfstab arch-chroot blkid findmnt lsblk systemd-sysusers flock; do
+                command -v "$tool" >/dev/null || die "Missing: $tool"
+            done
+            exec 9>/run/syntax-install.lock
+            flock -n 9 || die 'Installer busy'
+            ;;
+        *) die 'Unknown probe' ;;
+    esac
+}
+
+validate_disk() {
+    local canonical identity tree live root path type number mounted
+    canonical=$(probe canonical "$dest") || die 'Invalid device'
+    [[ $canonical == "$dest" ]] || die 'Symlink refused'
+    identity=$(probe identity "$dest") || die 'No device'
+    [[ $identity =~ ^(disk|loop)\ 0\ ([0-9]+:[0-9]+)$ ]] || die 'Expected writable whole disk'
+    live=$(probe live) || die 'Cannot identify live medium'
+    root=$(probe root) || die 'Cannot identify root'
+    [[ $live =~ ^[1-9][0-9]*:[0-9]+$ && $root =~ ^[0-9]+:[0-9]+$ ]] || die 'Unknown mounts'
+    tree=$(probe tree "$dest") || die 'Cannot inspect disk'
+    [[ $tree == "$dest "* ]] || die 'Invalid disk tree'
+    while read -r path type number mounted; do
+        [[ $number =~ ^[0-9]+:[0-9]+$ ]] || die 'Unknown device'
+        [[ $number != "$live" && $number != "$root" ]] || die 'Live or root disk'
+        [[ -z $mounted ]] || die 'Mounted or swap'
+        [[ $path == "$dest" || $type == part ]] || die 'Active dependent device'
+    done <<< "$tree"
+    [[ -z $initial || $identity == "$initial" ]] || die 'Device changed'
+    initial=$identity
+}
+
+cleanup() {
+    local rc=$? i
+    trap - EXIT
+    for ((i=${#mounts[@]}-1; i>=0; --i)); do
+        run umount "${mounts[i]}" || rc=1
+    done
+    exit "$rc"
+}
+attach() {
+    run mount "$@"
+    mounts+=("${!#}")
+}
+
+configure_target() {
+    local etc=$mnt/etc f base
+    for f in "$etc"/systemd/system/*getty*.service.d/*autologin*.conf \
+        "$etc"/systemd/system/*getty*.service.d/*auto-login*.conf \
+        "$etc"/mkinitcpio.conf.d/*archiso*.conf \
+        "$etc"/pacman.d/hooks/*archiso*.hook; do
+        run unlink "$f"
+    done
+    run mkdir -p "$etc/mkinitcpio.conf.d" "$etc/mkinitcpio.d"
+    printf 'MODULES+=(btrfs)\n' > "$etc/mkinitcpio.conf.d/90-syntax.conf"
+    for f in "$etc"/mkinitcpio.d/*.preset; do
+        if grep -Eq '^[[:space:]]*PRESETS=.*archiso' "$f"; then
+            run unlink "$f"
+        fi
+    done
+    for f in "${kernels[@]}"; do
+        base=${f##*/vmlinuz-}
+        cat > "$etc/mkinitcpio.d/$base.preset" <<EOF
+ALL_kver="/boot/vmlinuz-$base"
+PRESETS=('default')
+default_image="/boot/initramfs-$base.img"
+EOF
+    done
+    run genfstab -U "$mnt" > "$etc/fstab"
+    [[ -s $etc/fstab ]] || die 'Empty fstab'
+    run arch-chroot "$mnt" mkinitcpio -P
+    # The live root account is passwordless. Never carry that into the install.
+    run arch-chroot "$mnt" passwd -l root
+    local groups=()
+    if [[ -f $mnt/usr/lib/sysusers.d/gamemode.conf ]]; then
+        run systemd-sysusers --root="$mnt" gamemode.conf
+        groups=(-G gamemode)
+    fi
+    run arch-chroot "$mnt" useradd -m "${groups[@]}" "$account"
+    if [[ $locked == yes ]]; then
+        run arch-chroot "$mnt" passwd -l "$account"
+    else
+        run arch-chroot "$mnt" passwd "$account"
+        run arch-chroot "$mnt" passwd root
+    fi
+}
+
+bootloader() {
+    local uuid base
+    uuid=$(probe uuid "$data") || die 'No Btrfs UUID'
+    [[ $uuid =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]] || die 'Invalid UUID'
+    base=${kernels[0]##*/vmlinuz-}
+    [[ -s $mnt/boot/initramfs-$base.img ]] || die 'Missing initramfs'
+    run install -Dm644 "$efi" "$mnt/boot/EFI/BOOT/BOOTX64.EFI"
+    cat > "$mnt/boot/limine.conf" <<EOF
+/SyntaxOS
+    protocol: linux
+    path: boot():/vmlinuz-$base
+    module_path: boot():/initramfs-$base.img
+    cmdline: root=UUID=$uuid rootflags=subvol=@ rw
+
+# UNVERIFIED: enable only with a bootable snapshot and matching kernel.
+# /Rollback
+#     protocol: linux
+#     path: boot():/vmlinuz-$base
+#     module_path: boot():/initramfs-$base.img
+#     cmdline: root=UUID=$uuid rootflags=subvol=@snapshots/NAME rw
+EOF
+    if probe firmware; then
+        run efibootmgr -c -d "$dest" -p 1 -L SyntaxOS -l '\EFI\BOOT\BOOTX64.EFI' ||
+            printf '%s\n' 'EFI registration failed. Fallback installed.' >&2
+    fi
+}
+
+install_system() {
+    local image=$media/arch/x86_64/airootfs.sfs prefix=$dest f part work
+    [[ -s $image && -s $efi ]] || die 'Missing image or Limine'
+    probe ready
+    run unsquashfs -s "$image" >/dev/null
+    work=$(run mktemp -d /run/syntax-install.XXXXXXXX)
+    mnt=$work/root
+    run mkdir -p "$mnt"
+    kernels=("$media"/arch/boot/x86_64/vmlinuz-*)
+    if (( ! ${#kernels[@]} )); then
+        run unsquashfs -d "$work/kernel" "$image" 'boot/vmlinuz-*'
+        kernels=("$work"/kernel/boot/vmlinuz-*)
+    fi
+    (( ${#kernels[@]} )) || die 'Missing kernel'
+    for f in "${kernels[@]}"; do
+        [[ -s $f && ${f##*/} =~ ^vmlinuz-[a-zA-Z0-9_+-]+$ ]] || die 'Invalid kernel'
+    done
+    if [[ $dest == *[0-9] ]]; then prefix+=p; fi
+    esp=${prefix}1
+    data=${prefix}2
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+    validate_disk
+    run sfdisk --wipe always --wipe-partitions always "$dest" <<'EOF'
+label: gpt
+size=1GiB, type=uefi
+size=+, type=linux
+EOF
+    run udevadm settle
+    for part in "$esp" "$data"; do
+        [[ $(probe canonical "$part") == "$part" && $(probe parent "$part") == "${dest##*/}" ]] || die 'Unexpected partition'
+    done
+    validate_disk
+    run mkfs.fat -F 32 "$esp"
+    run mkfs.btrfs -f "$data"
+    attach -o subvolid=5 "$data" "$mnt"
+    for f in @ @home @snapshots; do run btrfs subvolume create "$mnt/$f"; done
+    run umount "$mnt"
+    mounts=()
+    attach -o subvol=@,compress=zstd:1 "$data" "$mnt"
+    run mkdir -p "$mnt/home" "$mnt/.snapshots"
+    attach -o subvol=@home,compress=zstd:1 "$data" "$mnt/home"
+    attach -o subvol=@snapshots,compress=zstd:1 "$data" "$mnt/.snapshots"
+    run unsquashfs -f -d "$mnt" -excludes "$image" 'boot/*'
+    run mkdir -p "$mnt/boot"
+    attach "$esp" "$mnt/boot"
+    for f in "${kernels[@]}"; do run install -m644 "$f" "$mnt/boot/"; done
+    configure_target
+    bootloader
+}
+
+main() {
+    dest= confirm= initial= locked=no account=player dry=no
+    while (( $# )); do
+        case $1 in
+            --dest) [[ -z $dest && -n ${2:-} ]] || die 'Invalid destination'; dest=$2; shift 2 ;;
+            --confirm-wipe) [[ -z $confirm && -n ${2:-} ]] || die 'Invalid confirmation'; confirm=$2; shift 2 ;;
+            --user) account=${2:?Missing user}; shift 2 ;;
+            --no-password) locked=yes; shift ;;
+            --dry-run) dry=yes; shift ;;
+            *) die 'Unknown option' ;;
+        esac
+    done
+    [[ $account =~ ^[a-z][a-z0-9_-]{0,30}$ && $account != root ]] || die 'Invalid user'
+    if [[ -z $dest && -z $confirm ]]; then
+        printf '%s\n' 'Dry run. GPT / 1 GiB ESP / Btrfs / Limine' \
+            'Erase only with --dest /dev/DISK --confirm-wipe DISK'
+        if [[ -t 0 && $dry == no ]]; then read -r -p 'Enter to close' _; fi
+        return 0
+    fi
+    [[ $dest =~ ^/dev/(sd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+|loop[0-9]+)$ ]] || die 'Whole disk required'
+    if [[ $dry == no || -n $confirm ]]; then
+        [[ $confirm == "${dest##*/}" ]] || die 'Missing or incorrect --confirm-wipe'
+    fi
+    validate_disk
+    if [[ $dry == yes ]]; then printf 'Dry run: %s\n' "$dest"; return; fi
+    install_system
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    PATH=/usr/bin:/bin
+    main "$@"
+fi

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=SyntaxOS
-Exec=xterm -e syntax-ctl
+Exec=xterm -name syntax-ctl -e syntax-ctl
 Terminal=false
 Categories=System;

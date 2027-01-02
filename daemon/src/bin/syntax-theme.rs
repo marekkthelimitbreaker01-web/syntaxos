@@ -106,11 +106,73 @@ fn parse(src: &str) -> Result<BTreeMap<String, String>> {
     }
     Ok(map)
 }
-fn write(out: &Path, name: &str, body: &str) -> io::Result<()> {
+// PNG indexed colour, filter 0. Store DEFLATE blocks without compression.
+fn chunk(dst: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    dst.extend((data.len() as u32).to_be_bytes());
+    dst.extend(kind);
+    dst.extend(data);
+    let mut crc = !0u32;
+    for byte in kind.iter().chain(data) {
+        crc ^= *byte as u32;
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb88320 & (0u32.wrapping_sub(crc & 1)));
+        }
+    }
+    dst.extend((!crc).to_be_bytes());
+}
+fn wallpaper(colors: [&str; 3]) -> Result<Vec<u8>> {
+    const W: usize = 1920;
+    const H: usize = 1080;
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut header = Vec::new();
+    header.extend((W as u32).to_be_bytes());
+    header.extend((H as u32).to_be_bytes());
+    header.extend([8, 3, 0, 0, 0]);
+    chunk(&mut png, b"IHDR", &header);
+    let mut palette = Vec::new();
+    for color in colors {
+        for i in [0, 2, 4] {
+            palette.push(u8::from_str_radix(&color[i..i + 2], 16)?);
+        }
+    }
+    chunk(&mut png, b"PLTE", &palette);
+    let mut pixels = vec![0u8; (W + 1) * H];
+    // Two mirrored, inset chevrons.
+    for y in H / 2 - 52..H / 2 + 52 {
+        let dy = (2 * y + 1).abs_diff(H) / 2;
+        for x in W / 2 - 80..W / 2 + 80 {
+            let d = (2 * x + 1).abs_diff(W) / 2 + dy;
+            pixels[y * (W + 1) + 1 + x] = match d {
+                56..=65 => 1,
+                70..=73 => 2,
+                _ => 0,
+            };
+        }
+    }
+    let mut z = vec![0x78, 0x01];
+    let (mut a, mut b) = (1u32, 0u32);
+    let mut blocks = pixels.chunks(65535).peekable();
+    while let Some(block) = blocks.next() {
+        let n = block.len() as u16;
+        z.push(u8::from(blocks.peek().is_none()));
+        z.extend(n.to_le_bytes());
+        z.extend((!n).to_le_bytes());
+        z.extend(block);
+        for &byte in block {
+            a = (a + byte as u32) % 65521;
+            b = (b + a) % 65521;
+        }
+    }
+    z.extend(((b << 16) | a).to_be_bytes());
+    chunk(&mut png, b"IDAT", &z);
+    chunk(&mut png, b"IEND", &[]);
+    Ok(png)
+}
+fn write(out: &Path, name: &str, body: &[u8]) -> io::Result<()> {
     let tmp = out.join(format!(".{name}.{}", std::process::id()));
     let mut file = fs::File::create_new(&tmp)?;
     let result = file
-        .write_all(body.as_bytes())
+        .write_all(body)
         .and_then(|_| file.sync_all())
         .and_then(|_| fs::rename(&tmp, out.join(name)));
     if result.is_err() {
@@ -126,7 +188,8 @@ fn main() -> Result<()> {
     }
     let name = args.next().ok_or(usage)?;
     let base = config()?;
-    let out = match args.next().as_deref() {
+    let flag = args.next();
+    let out = match flag.as_deref() {
         Some("--out") => PathBuf::from(args.next().ok_or(usage)?),
         None => base.join("generated"),
         _ => return Err(usage.into()),
@@ -177,6 +240,7 @@ XTerm*internalBorder: 6
     height {height}
     font pango:{ui} 10
     tray_output none
+    bindsym button3 exec --no-startup-id syntax-menu
     status_command i3status --config ~/.config/syntaxos/generated/i3status.conf
     colors {{
         background #{surface}
@@ -197,9 +261,12 @@ XTerm*internalBorder: 6
     text-color: #{text};
 }}
 window {{
+    location: center;
+    anchor: center;
+    width: 35%;
     background-color: #{bg};
     border: {width}px;
-    border-color: #{border};
+    border-color: #{accent};
     border-radius: {radius}px;
     padding: 10px;
 }}
@@ -253,7 +320,17 @@ radius={radius}
         ("foot.ini", foot),
         ("fuzzel.ini", fuzzel),
     ] {
-        write(&out, name, &body)?
+        write(&out, name, body.as_bytes())?;
+    }
+    write(&out, "wallpaper.png", &wallpaper([bg, surface, hi])?)?;
+    // Explicit --out is render-only, including calls from session bootstrap.
+    if flag.is_none() && env::var_os("DISPLAY").is_some_and(|v| !v.is_empty()) {
+        let status = std::process::Command::new("syntax-wallpaper")
+            .arg(&out)
+            .status()?;
+        if !status.success() {
+            return Err("wallpaper failed".into());
+        }
     }
     Ok(())
 }

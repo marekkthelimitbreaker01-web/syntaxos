@@ -32,6 +32,9 @@ jobs:
       - run: sh -n scripts/syntax-maint && python3 tests/maint.py
       - run: sh -n scripts/syntax-x11-session && sh -n archiso/stage.sh
       - run: python3 tests/live.py
+      - run: python3 tests/menu.py
+      - run: python3 tests/install.py
+      - run: bash -n scripts/syntax-install && sh -n scripts/syntax-wallpaper && sh -n scripts/syntax-menu
       - run: bash -n archiso/profiledef.sh && bash -n packaging/syntax-rt/PKGBUILD
 
   # UNVERIFIED: ISO build and boot. Trusted manual dispatch only.

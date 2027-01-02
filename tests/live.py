@@ -36,9 +36,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert (stage / "packages.x86_64").read_text().splitlines().count("xorg-xsetroot") == 1
     print("stage: UTC symlink / hostname / locale / keymap / xorg-xsetroot PASS")
     packages = (stage / "packages.x86_64").read_text().splitlines()
-    for package in ("rofi", "networkmanager", "alsa-utils", "xterm"):
+    for package in ("rofi", "networkmanager", "alsa-utils", "xterm", "feh", "i3lock", "gamemode"):
         assert packages.count(package) == 1
-    assert not {"ananicy-cpp", "gamemode", "game-performance", "syntax-settings"} & set(packages)
+    assert not {"ananicy-cpp", "game-performance", "syntax-settings"} & set(packages)
     desktop = root / "usr/share/applications/syntax-ctl.desktop"
     assert desktop.read_bytes() == Path("ui/i3/syntax-ctl.desktop").read_bytes()
     assert (root / "usr/share/licenses/syntax-rt/upstream.md").read_bytes() == Path("docs/upstream.md").read_bytes()
@@ -49,6 +49,9 @@ with tempfile.TemporaryDirectory() as folder:
         "syntax-theme": "daemon/target/release",
         "syntax-ctl": "daemon/target/release",
         "syntax-check": "daemon/target/release",
+        "syntax-menu": "scripts",
+        "syntax-wallpaper": "scripts",
+        "syntax-install": "scripts",
         "syntax-maint": "scripts",
         "syntax-x11-session": "scripts",
     }
@@ -71,7 +74,7 @@ with tempfile.TemporaryDirectory() as folder:
             test "${file_permissions[$key]}" = 0:0:755
         done
     """, "verify", stage], check=True)
-    print("stage: 6 executables 0755 / profile modes / sysusers / tmpfiles / ZRAM / no CPU service PASS")
+    print("stage: 9 executables 0755 / profile modes / sysusers / tmpfiles / ZRAM / no CPU service PASS")
     for home in (root / "root", root / "etc/skel"):
         assert (home / ".config/i3/config").read_bytes() == Path("ui/i3/config").read_bytes()
         init = home / ".xinitrc"
@@ -81,12 +84,14 @@ with tempfile.TemporaryDirectory() as folder:
 
     mock = tmp / "mock"
     mock.mkdir()
+    (mock / "syntax-wallpaper").symlink_to(bins / "syntax-wallpaper")
     log = tmp / "calls"
     home = root / "root"
     generated = home / ".config/syntaxos/generated"
     env = dict(os.environ, HOME=str(home), PATH=str(mock), LOG=str(log),
                THEME=str(bins / "syntax-theme"))
     env.pop("XDG_CONFIG_HOME", None)
+    env.pop("DISPLAY", None)
     script(mock / "syntax-theme", 'echo "theme $*" >> "$LOG"\nexec "$THEME" "$@"')
     script(mock / "xrdb", 'test -s "$3"\necho "xrdb $*" >> "$LOG"')
     script(mock / "i3", 'echo "i3 $$" >> "$LOG"')
@@ -100,10 +105,10 @@ with tempfile.TemporaryDirectory() as folder:
         return lines
 
     merge = f"xrdb -nocpp -merge {generated}/Xresources"
-    assert run() == ["theme apply slate", merge]
-    for name in ("i3.include", "i3bar.include", "Xresources", "i3status.conf", "rofi.rasi"):
+    assert run() == [f"theme apply slate --out {generated}", merge]
+    for name in ("i3.include", "i3bar.include", "Xresources", "i3status.conf", "rofi.rasi", "wallpaper.png"):
         (generated / name).unlink()
-        assert run() == ["theme apply slate", merge]
+        assert run() == [f"theme apply slate --out {generated}", merge]
         assert (generated / name).is_file()
     sp.run([env["THEME"], "apply", "paper"], env=env, check=True)
     before = (generated / "Xresources").read_bytes()
@@ -119,9 +124,19 @@ with tempfile.TemporaryDirectory() as folder:
     env["FONTS"] = "IBM Plex Sans\nJetBrains Mono\n"
     assert run() == [merge, "fc-list", paper]
     script(mock / "i3-msg", 'echo "i3-msg $*" >> "$LOG"')
+    script(mock / "feh", 'echo "feh $*" >> "$LOG"')
+    fill = f"feh --no-fehbg --bg-fill {generated}/wallpaper.png"
+    assert run() == [merge, "fc-list", fill]
     log.write_text("")
     sp.run([bins / "syntax-x11-session", "--reload"], env=env, check=True)
-    assert log.read_text().splitlines() == [merge, "fc-list", paper, "i3-msg reload"]
+    assert log.read_text().splitlines() == [merge, "fc-list", fill, "i3-msg reload"]
+    log.write_text("")
+    sp.run([env["THEME"], "apply", "paper"], env=dict(env, DISPLAY=":mock"), check=True)
+    assert log.read_text().splitlines() == [fill]
+    script(mock / "feh", "exit 1")
+    assert run() == [merge, "fc-list", paper]
+    (mock / "feh").unlink()
+    print("feh startup / reload / direct apply / fallback PASS")
     print("X11 mock: theme reload without restarting i3 PASS")
     (mock / "fc-list").unlink()
     assert run() == [merge, paper]
@@ -130,7 +145,7 @@ with tempfile.TemporaryDirectory() as folder:
     (generated / "Xresources").write_text("XTerm*background: #ZZZZZZ\n")
     assert run() == [merge]
     (generated / "Xresources").unlink()
-    assert run() == ["theme apply slate", merge, "xsetroot -solid #111214"]
+    assert run() == [f"theme apply slate --out {generated}", merge, "xsetroot -solid #111214"]
     print("X11 mock: paper / invalid color skipped / regenerated slate PASS")
     (mock / "xsetroot").unlink()
     (mock / "xrdb").unlink()

@@ -34,7 +34,7 @@ package() {
         install -Dm755 "$srcdir/target/release/$bin" "$pkgdir/usr/bin/$bin"
     done
     cd "$srcdir/project"
-    for bin in syntax-maint syntax-x11-session; do
+    for bin in syntax-maint syntax-x11-session syntax-menu syntax-wallpaper syntax-install; do
         install -Dm755 "scripts/$bin" "$pkgdir/usr/bin/$bin"
     done
     install -Dm644 ui/i3/syntax-ctl.desktop "$pkgdir/usr/share/applications/syntax-ctl.desktop"

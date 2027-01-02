@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+generated=${1:-"$HOME/.config/syntaxos/generated"}
+if [ -s "$generated/wallpaper.png" ] && command -v feh >/dev/null 2>&1; then
+    feh --no-fehbg --bg-fill "$generated/wallpaper.png" && exit 0
+fi
+if command -v xsetroot >/dev/null 2>&1; then
+    while read -r key bg; do
+        [ "$key" = 'XTerm*background:' ] || continue
+        case "$bg" in
+            \#??????)
+                case "${bg#\#}" in *[![:xdigit:]]*) break ;; esac
+                xsetroot -solid "$bg" || echo 'warning: background failed' >&2
+                ;;
+        esac
+        break
+    done < "$generated/Xresources"
+fi

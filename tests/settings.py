@@ -49,3 +49,26 @@ with tempfile.TemporaryDirectory() as tmp:
     online.write_text("0\n")
     check(4)
     print("HDA mock: unknown / battery / multiple supplies / repeated AC / restore / external change PASS")
+
+packages = Path("archiso/packages.x86_64").read_text().splitlines()
+assert len(packages) == len(set(packages))
+required = set("""feh i3lock limine steam gamescope mangohud lib32-mangohud
+vulkan-tools mesa-utils lib32-mesa-utils gamemode lib32-gamemode dosfstools
+btrfs-progs arch-install-scripts squashfs-tools efibootmgr util-linux
+xterm networkmanager alsa-utils""".split())
+required.update(prefix+"vulkan-"+driver for prefix in ("", "lib32-")
+                for driver in ("radeon", "intel", "swrast"))
+assert not required.difference(packages)
+assert "[multilib]\nInclude = /etc/pacman.d/mirrorlist" in Path("archiso/pacman.conf").read_text()
+assert not set(packages) & {"ananicy-cpp", "game-performance"}
+assert not any("gamemoderun" in p.read_text() for p in Path("scripts").glob("syntax-*"))
+print("multilib / six Vulkan providers / gaming / no stacked runtime PASS")
+
+# Repository scope only. No API for the app's Persistent mode switch.
+workflow = Path(".github/workflows/build.yml").read_text()
+assert workflow.count("persist-credentials: false") == workflow.count("actions/checkout@")
+for p in [Path("archiso/profiledef.sh"), Path("archiso/stage.sh"),
+          *Path("scripts").glob("syntax-*"), *Path("packaging/system").glob("*.service")]:
+    assert not any(key in p.read_text().lower() for key in
+                   ("persistent=true", "persistent=yes", "cow_persistent=", "cow_label=", "cow_device="))
+print("repository: no persistent overlay or persistent service enabled / checkout credentials off PASS")

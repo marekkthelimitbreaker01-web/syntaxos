@@ -19,6 +19,9 @@ file_permissions=(
     ["/usr/bin/syntax-theme"]="0:0:755"
     ["/usr/bin/syntax-ctl"]="0:0:755"
     ["/usr/bin/syntax-check"]="0:0:755"
+    ["/usr/bin/syntax-menu"]="0:0:755"
+    ["/usr/bin/syntax-wallpaper"]="0:0:755"
+    ["/usr/bin/syntax-install"]="0:0:755"
     ["/usr/bin/syntax-maint"]="0:0:755"
     ["/usr/bin/syntax-x11-session"]="0:0:755"
 )

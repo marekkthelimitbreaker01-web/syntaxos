@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+generated="$HOME/.config/syntaxos/generated"
+theme="$generated/rofi.rasi"
+choose() {
+    printf '%s\n' "$@" | rofi -dmenu -no-custom -theme "$theme"
+}
+terminal() {
+    command -v xterm >/dev/null && command -v "$1" >/dev/null || {
+        rofi -e "Missing: xterm / $1" -theme "$theme"
+        exit 1
+    }
+    exec xterm -e "$@"
+}
+action=$(choose Apps 'Control Center' Theme Installer Wi-Fi Audio Lock Logout Reboot Shutdown) || exit 0
+case "$action" in
+    Apps) exec rofi -show drun -theme "$theme" ;;
+    'Control Center') exec xterm -name syntax-ctl -e syntax-ctl ;;
+    Theme)
+        name=$(choose slate graphite paper) || exit 0
+        case "$name" in slate|graphite|paper) exec syntax-ctl theme "$name" ;; esac ;;
+    Installer) terminal syntax-install ;;
+    Wi-Fi) terminal nmtui ;;
+    Audio) terminal alsamixer ;;
+    Lock)
+        # UNVERIFIED: a usable local password does not guarantee PAM unlock.
+        status=$(LC_ALL=C passwd -S 2>/dev/null) || status=
+        case "$status" in
+            *" P "*) ;;
+            *) exec rofi -e "Lock unavailable" -theme "$theme" ;;
+        esac
+        while read -r key bg; do
+            [ "$key" = 'XTerm*background:' ] || continue
+            case "$bg" in
+                \#??????)
+                    case "${bg#\#}" in *[![:xdigit:]]*) break ;; esac
+                    exec i3lock -c "${bg#\#}" ;;
+            esac
+        done < "$generated/Xresources"
+        exit 1 ;;
+    Logout) exec i3-msg exit ;;
+    Reboot|Shutdown)
+        answer=$(choose Cancel Confirm) || exit 0
+        [ "$answer" = Confirm ] || exit 0
+        if [ "$action" = Reboot ]; then exec systemctl reboot; fi
+        exec systemctl poweroff ;;
+esac

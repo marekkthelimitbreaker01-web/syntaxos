@@ -2,12 +2,9 @@
 set -eu
 # Match the include paths in the shipped i3 configuration.
 generated="${HOME:?HOME is required}/.config/syntaxos/generated"
-for file in i3.include i3bar.include Xresources i3status.conf rofi.rasi; do
+for file in i3.include i3bar.include Xresources i3status.conf rofi.rasi wallpaper.png; do
     if [ ! -s "$generated/$file" ]; then
-        case ${XDG_CONFIG_HOME:-} in
-            /*) syntax-theme apply slate --out "$generated" ;;
-            *) syntax-theme apply slate ;;
-        esac
+        syntax-theme apply slate --out "$generated"
         break
     fi
 done
@@ -20,17 +17,6 @@ if command -v fc-cache >/dev/null 2>&1 && command -v fc-list >/dev/null 2>&1; th
         fc-cache -f || echo 'warning: font cache refresh failed' >&2
     fi
 fi
-if command -v xsetroot >/dev/null 2>&1; then
-    while read -r key bg; do
-        [ "$key" = 'XTerm*background:' ] || continue
-        case "$bg" in
-            \#??????)
-                case "${bg#\#}" in *[![:xdigit:]]*) break ;; esac
-                xsetroot -solid "$bg" || echo 'warning: background failed' >&2
-                ;;
-        esac
-        break
-    done < "$generated/Xresources"
-fi
+syntax-wallpaper "$generated"
 if [ "${1:-}" = --reload ]; then exec i3-msg reload; fi
 exec i3

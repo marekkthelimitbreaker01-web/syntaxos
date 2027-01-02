@@ -4,7 +4,10 @@ include ~/.config/syntaxos/generated/i3.include
 floating_modifier $mod
 bindsym $mod+space exec --no-startup-id rofi -show drun -theme "$HOME/.config/syntaxos/generated/rofi.rasi"
 bindsym $mod+d exec --no-startup-id rofi -show drun -theme "$HOME/.config/syntaxos/generated/rofi.rasi"
-bindsym $mod+m exec --no-startup-id xterm -e syntax-ctl
+bindsym $mod+Escape exec --no-startup-id syntax-menu
+bindsym $mod+m exec --no-startup-id xterm -name syntax-ctl -e syntax-ctl
+for_window [instance="^syntax-ctl$"] floating enable, move position center
+for_window [window_type="dialog"] floating enable, move position center
 bindsym $mod+Return exec --no-startup-id env XENVIRONMENT="$HOME/.config/syntaxos/generated/Xresources" xterm
 bindsym $mod+Shift+q kill
 bindsym $mod+f fullscreen toggle
