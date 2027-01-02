@@ -40,15 +40,40 @@ with tempfile.TemporaryDirectory() as folder:
         assert packages.count(package) == 1
     assert not {"ananicy-cpp", "game-performance", "syntax-settings"} & set(packages)
     desktop = root / "usr/share/applications/syntax-ctl.desktop"
-    assert desktop.read_bytes() == Path("ui/i3/syntax-ctl.desktop").read_bytes()
+    assert desktop.read_bytes() == Path("ui/applications/syntax-ctl.desktop").read_bytes()
     assert (root / "usr/share/licenses/syntax-rt/upstream.md").read_bytes() == Path("docs/upstream.md").read_bytes()
     assert not list(root.rglob("*syntax*.rules"))
     print("stage: launcher / controls / attribution / no optional settings PASS")
+    share = root / "usr/share"
+    for src in Path("ui/applications").glob("*.desktop"):
+        assert (share / "applications" / src.name).read_bytes() == src.read_bytes()
+    for name, dest in [("10-syntax.conf", "etc/sddm.conf.d/10-syntax.conf"),
+                       ("theme.conf.user", "usr/share/sddm/themes/breeze/theme.conf.user"),
+                       ("session.conf", "etc/systemd/system/sddm.service.d/session.conf")]:
+        assert (root / dest).read_bytes() == Path("ui/sddm", name).read_bytes()
+    for prefix, target in (("display-manager.service", "sddm.service"),
+                           ("multi-user.target.wants/NetworkManager.service", "NetworkManager.service")):
+        assert os.readlink(root / "etc/systemd/system" / prefix) == "/usr/lib/systemd/system/"+target
+    assert not (root / "etc/sddm.conf.d/90-syntax-live.conf").exists()
+    for parent in ("look-and-feel", "color-schemes"):
+        for src in Path("ui/plasma", parent).rglob("*"):
+            if src.is_file():
+                dest = share / ("plasma" if parent == "look-and-feel" else "") / src.relative_to("ui/plasma")
+                assert not dest.is_symlink() and dest.read_bytes() == src.read_bytes()
+    for src in Path("ui/xfce").glob("*.css"):
+        assert (share / "themes" / src.stem / "gtk-3.0/gtk.css").read_bytes() == src.read_bytes()
+    sp.run([bins / "syntax-theme", "apply", "slate", "--out", tmp / "generated"],
+           env=dict(os.environ, HOME=folder, XDG_CONFIG_HOME=folder), check=True)
+    assert (share / "backgrounds/syntaxos/slate.png").read_bytes() == (tmp / "generated/wallpaper.png").read_bytes()
+    print("stage: Plasma / XFCE / SDDM / NetworkManager / launchers / slate.png PASS")
     checks = {
         "syntax-rt": "daemon/target/release",
         "syntax-theme": "daemon/target/release",
         "syntax-ctl": "daemon/target/release",
         "syntax-check": "daemon/target/release",
+        "syntax-session": "scripts",
+        "syntax-terminal": "scripts",
+        "syntax-desktop-theme": "scripts",
         "syntax-menu": "scripts",
         "syntax-wallpaper": "scripts",
         "syntax-install": "scripts",
@@ -74,9 +99,14 @@ with tempfile.TemporaryDirectory() as folder:
             test "${file_permissions[$key]}" = 0:0:755
         done
     """, "verify", stage], check=True)
-    print("stage: 9 executables 0755 / profile modes / sysusers / tmpfiles / ZRAM / no CPU service PASS")
+    print("stage: 12 executables 0755 / profile modes / sysusers / tmpfiles / ZRAM / no CPU service PASS")
     for home in (root / "root", root / "etc/skel"):
         assert (home / ".config/i3/config").read_bytes() == Path("ui/i3/config").read_bytes()
+        for name in ("kdeglobals", "kwinrc"):
+            assert (home / ".config" / name).read_bytes() == Path("ui/plasma", name).read_bytes()
+        for src in Path("ui/xfce").glob("*.xml"):
+            assert (home / ".config/xfce4/xfconf/xfce-perchannel-xml" / src.name).read_bytes() == src.read_bytes()
+        assert (home / ".config/autostart/syntax-backdrop.desktop").is_file()
         init = home / ".xinitrc"
         assert "exec /usr/bin/syntax-x11-session" in init.read_text()
         sp.run(["sh", "-n", init], check=True)
@@ -92,6 +122,7 @@ with tempfile.TemporaryDirectory() as folder:
                THEME=str(bins / "syntax-theme"))
     env.pop("XDG_CONFIG_HOME", None)
     env.pop("DISPLAY", None)
+    env.pop("XDG_CURRENT_DESKTOP", None)
     script(mock / "syntax-theme", 'echo "theme $*" >> "$LOG"\nexec "$THEME" "$@"')
     script(mock / "xrdb", 'test -s "$3"\necho "xrdb $*" >> "$LOG"')
     script(mock / "i3", 'echo "i3 $$" >> "$LOG"')

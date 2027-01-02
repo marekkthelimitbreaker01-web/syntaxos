@@ -1,5 +1,7 @@
 name = "amd-radv"
 driver = "radv"
+desktop = "KDE Plasma"
+session = "Wayland"
 packages = ["vulkan-radeon", "lib32-vulkan-radeon"]
 
 [env]

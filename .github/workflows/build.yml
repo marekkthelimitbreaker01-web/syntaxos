@@ -31,6 +31,8 @@ jobs:
       - run: python3 tests/runtime.py
       - run: sh -n scripts/syntax-maint && python3 tests/maint.py
       - run: sh -n scripts/syntax-x11-session && sh -n archiso/stage.sh
+      - run: python3 tests/desktop.py
+      - run: sh -n scripts/syntax-session && sh -n scripts/syntax-terminal && sh -n scripts/syntax-desktop-theme
       - run: python3 tests/live.py
       - run: python3 tests/menu.py
       - run: python3 tests/install.py
@@ -59,7 +61,7 @@ jobs:
             --volume "$PWD/scripts:/src/scripts:ro" \
             --volume "$PWD/out:/out" \
             archlinux:latest bash -euc '
-              pacman -Syu --noconfirm --needed archiso libisoburn squashfs-tools diffutils rust grub dosfstools mtools
+              pacman -Syu --noconfirm --needed archiso grub dosfstools mtools libisoburn squashfs-tools diffutils rust
               cd /build/daemon
               cargo build --release --locked --bins --target-dir /tmp/target
               cd /src
@@ -75,7 +77,10 @@ jobs:
               test -s "${images[0]}"
               xorriso -indev "${images[0]}" -osirrox on -extract /arch/x86_64/airootfs.sfs /tmp/live.sfs
               cd "$stage/airootfs"
-              files=(usr/bin/syntax-* usr/share/applications/syntax-ctl.desktop usr/share/licenses/syntax-rt/upstream.md usr/lib/sysusers.d/syntax-rt.conf
+              files=(usr/bin/syntax-* usr/share/applications/syntax-*.desktop
+                     usr/share/backgrounds/syntaxos/slate.png usr/share/color-schemes/Syntax*.colors
+                     usr/share/plasma/look-and-feel/org.syntaxos.slate.desktop/metadata.json
+                     etc/skel/.config/{kdeglobals,kwinrc} etc/sddm.conf.d/10-syntax.conf usr/share/licenses/syntax-rt/upstream.md usr/lib/sysusers.d/syntax-rt.conf
                      usr/lib/tmpfiles.d/syntax-rt.conf etc/systemd/zram-generator.conf
                      {root,etc/skel}/{.xinitrc,.config/i3/config})
               unsquashfs -dest /tmp/check /tmp/live.sfs "${files[@]}"

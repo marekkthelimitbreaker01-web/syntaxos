@@ -96,12 +96,23 @@ EOF
     run arch-chroot "$mnt" mkinitcpio -P
     # The live root account is passwordless. Never carry that into the install.
     run arch-chroot "$mnt" passwd -l root
-    local groups=()
+    local groups=(-G wheel) unit
     if [[ -f $mnt/usr/lib/sysusers.d/gamemode.conf ]]; then
         run systemd-sysusers --root="$mnt" gamemode.conf
-        groups=(-G gamemode)
+        groups=(-G wheel,gamemode)
     fi
     run arch-chroot "$mnt" useradd -m "${groups[@]}" "$account"
+    run mkdir -p "$etc/sudoers.d"
+    printf '%s\n' '%wheel ALL=(ALL:ALL) ALL' > "$etc/sudoers.d/10-wheel"
+    run chmod 0440 "$etc/sudoers.d/10-wheel"
+    if [[ -x $mnt/usr/bin/visudo ]]; then
+        run arch-chroot "$mnt" visudo -cf /etc/sudoers.d/10-wheel
+    fi
+    for unit in NetworkManager.service sddm.service; do
+        if [[ -f $mnt/usr/lib/systemd/system/$unit ]]; then
+            run systemctl --root="$mnt" enable "$unit"
+        fi
+    done
     if [[ $locked == yes ]]; then
         run arch-chroot "$mnt" passwd -l "$account"
     else
@@ -118,6 +129,8 @@ bootloader() {
     [[ -s $mnt/boot/initramfs-$base.img ]] || die 'Missing initramfs'
     run install -Dm644 "$efi" "$mnt/boot/EFI/BOOT/BOOTX64.EFI"
     cat > "$mnt/boot/limine.conf" <<EOF
+timeout: 3
+
 /SyntaxOS
     protocol: linux
     path: boot():/vmlinuz-$base

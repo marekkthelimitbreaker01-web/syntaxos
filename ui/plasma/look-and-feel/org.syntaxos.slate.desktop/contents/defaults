@@ -1,0 +1,18 @@
+[kdeglobals][General]
+ColorScheme=SyntaxSlate
+font=IBM Plex Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[kdeglobals][KDE]
+widgetStyle=Breeze
+AnimationDurationFactor=0.5
+
+[kdeglobals][Icons]
+Theme=breeze-dark
+
+[plasmarc][Theme]
+name=default
+
+[kwinrc][Plugins]
+blurEnabled=false
+wobblywindowsEnabled=false

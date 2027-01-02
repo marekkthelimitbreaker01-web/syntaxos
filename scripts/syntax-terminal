@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+case ${1:-} in syntax-ctl|syntax-install) ;; *) exit 2 ;; esac
+if [ "${XDG_CURRENT_DESKTOP:-}" = XFCE ] && command -v xfce4-terminal >/dev/null; then
+    exec xfce4-terminal -x "$1"
+fi
+if command -v konsole >/dev/null; then exec konsole -e "$1"; fi
+if command -v xfce4-terminal >/dev/null; then exec xfce4-terminal -x "$1"; fi
+exec xterm -e "$1"

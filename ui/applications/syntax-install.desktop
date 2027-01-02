@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Install SyntaxOS
+Type=Application
+Exec=syntax-terminal syntax-install
+Terminal=false
+Categories=System;

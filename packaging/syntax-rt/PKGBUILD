@@ -34,10 +34,11 @@ package() {
         install -Dm755 "$srcdir/target/release/$bin" "$pkgdir/usr/bin/$bin"
     done
     cd "$srcdir/project"
-    for bin in syntax-maint syntax-x11-session syntax-menu syntax-wallpaper syntax-install; do
+    for bin in syntax-maint syntax-x11-session syntax-menu syntax-wallpaper syntax-install syntax-terminal syntax-desktop-theme syntax-session; do
         install -Dm755 "scripts/$bin" "$pkgdir/usr/bin/$bin"
     done
-    install -Dm644 ui/i3/syntax-ctl.desktop "$pkgdir/usr/share/applications/syntax-ctl.desktop"
+    install -Dm644 ui/applications/syntax-ctl.desktop "$pkgdir/usr/share/applications/syntax-ctl.desktop"
+    install -Dm644 ui/applications/syntax-install.desktop "$pkgdir/usr/share/applications/syntax-install.desktop"
     install -Dm644 docs/upstream.md "$pkgdir/usr/share/licenses/$pkgname/upstream.md"
     cd "$srcdir/project/packaging/system"
     install -Dm644 syntax-rt.sysusers "$pkgdir/usr/lib/sysusers.d/syntax-rt.conf"

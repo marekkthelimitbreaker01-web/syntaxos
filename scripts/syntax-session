@@ -1,0 +1,20 @@
+#!/bin/sh
+# SDDM ExecStartPre. Seed only the first login.
+set -eu
+state=/var/lib/sddm/state.conf
+live=/run/archiso/bootmnt/arch/x86_64/airootfs.sfs
+if [ -s "$state" ] && [ ! -f "$live" ]; then exit 0; fi
+case $(syntax-check --session) in
+    xfce.desktop) session=/usr/share/xsessions/xfce.desktop ;;
+    plasma.desktop) session=/usr/share/wayland-sessions/plasma.desktop ;;
+    *) exit 1 ;;
+esac
+[ -f "$session" ] || exit 1
+if [ ! -s "$state" ]; then
+    printf '[Last]\nSession=%s\n' "$session" | install -o sddm -g sddm -m600 /dev/stdin "$state"
+fi
+# Runtime overlay only. The installer reads the original SquashFS.
+if [ -f "$live" ] && [ ! -f /etc/sddm.conf.d/90-syntax-live.conf ]; then
+    if ! id live >/dev/null 2>&1; then useradd -m live; fi
+    printf '[Autologin]\nUser=live\nSession=%s\nRelogin=false\n' "${session##*/}" > /etc/sddm.conf.d/90-syntax-live.conf
+fi

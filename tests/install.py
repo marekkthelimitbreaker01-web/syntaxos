@@ -2,6 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess as sp
+import shutil
 
 uuid = "12345678-1234-4321-aaaa-123456789abc"
 harness = r'''
@@ -50,7 +51,18 @@ run() {
         echo 'PRESETS=("archiso")' > "$mnt/etc/mkinitcpio.d/linux.preset"
         echo archiso > "$mnt/etc/mkinitcpio.conf.d/archiso.conf"
         echo auto > "$mnt/etc/systemd/system/getty@tty1.service.d/autologin.conf"
+        if [[ $scenario != fallback ]]; then
+            mkdir -p "$mnt/usr/lib/systemd/system" "$mnt/usr/bin"
+            touch "$mnt/usr/lib/systemd/system/"{NetworkManager,sddm}.service
+            touch "$mnt/usr/bin/visudo"
+            chmod +x "$mnt/usr/bin/visudo"
+        fi
         if [[ $scenario != fallback ]]; then echo group > "$mnt/usr/lib/sysusers.d/gamemode.conf"; fi ;;
+      chmod)
+        [[ $2 == 0440 && $3 == "$tmp/work/root/etc/sudoers.d/10-wheel" ]] || exit 86
+        command "$@" ;;
+      systemctl)
+        [[ $2 == "--root=$mnt" && $3 == enable ]] || exit 87 ;;
       mkdir|install|unlink)
         for arg in "${@:2}"; do [[ $arg == -* || $arg == "$tmp/"* ]] || exit 80; done
         command "$@" ;;
@@ -146,10 +158,19 @@ with TemporaryDirectory() as directory:
         assert f"root=UUID={uuid} rootflags=subvol=@ rw" in cfg and "@snapshots/" in cfg
         assert "path: boot():/vmlinuz-linux" in cfg and "module_path: boot():/initramfs-linux.img" in cfg
         assert any(x.startswith("efibootmgr ") for x in lines) == (case != "fallback")
-        groups = "-G gamemode " if case != "fallback" else ""
+        assert cfg.startswith("timeout: 3\n")
+        rule = root / "etc/sudoers.d/10-wheel"
+        assert rule.read_text() == "%wheel ALL=(ALL:ALL) ALL\n"
+        assert rule.stat().st_mode & 0o777 == 0o440
+        if shutil.which("visudo"):
+            sp.run(["visudo", "-cf", rule], check=True)
+        for unit in ("NetworkManager.service", "sddm.service"):
+            assert (f"systemctl --root={m} enable {unit}" in lines) == (case != "fallback")
+        assert (f"arch-chroot {m} visudo -cf /etc/sudoers.d/10-wheel" in lines) == (case != "fallback")
+        groups = "-G wheel,gamemode " if case != "fallback" else "-G wheel "
         assert f"arch-chroot {m} useradd -m {groups}player" in lines
         assert all(" passwd " not in x or " passwd -l " in x for x in lines)
-        print(disk, "GPT / mounts / extract / kernel / presets / fstab / initramfs / auth / Limine / cleanup PASS")
+        print(disk, "GPT / mounts / extract / kernel / presets / fstab / initramfs / wheel / sudoers 0440 / services / Limine timeout / cleanup PASS")
     _, lines, result = test("failed", *args("sda"))
     assert result.returncode == 45 and lines[-4:] == unwind
     print("mkinitcpio failure / reverse EXIT cleanup PASS")

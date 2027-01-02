@@ -1,0 +1,10 @@
+@import url("file:///usr/share/themes/Breeze-Dark/gtk-3.0/gtk.css");
+
+.xfce4-panel {
+    background: #111214;
+    color: #e6e8ec;
+    border-bottom: 1px solid #2a2e36;
+}
+.xfce4-panel button { background: transparent; color: #e6e8ec; box-shadow: none; }
+.xfce4-panel button:hover { background: #181a1e; }
+.xfce4-panel button:checked { background: #202329; color: #6ea8fe; }

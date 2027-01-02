@@ -322,9 +322,25 @@ radius={radius}
     ] {
         write(&out, name, body.as_bytes())?;
     }
-    write(&out, "wallpaper.png", &wallpaper([bg, surface, hi])?)?;
+    let png = wallpaper([bg, surface, hi])?;
+    write(&out, "wallpaper.png", &png)?;
     // Explicit --out is render-only, including calls from session bootstrap.
-    if flag.is_none() && env::var_os("DISPLAY").is_some_and(|v| !v.is_empty()) {
+    if flag.is_none()
+        && matches!(
+            env::var("XDG_CURRENT_DESKTOP").as_deref(),
+            Ok("KDE" | "XFCE")
+        )
+    {
+        let image = out.join(format!("{name}.png"));
+        write(&out, &format!("{name}.png"), &png)?;
+        let status = std::process::Command::new("syntax-desktop-theme")
+            .arg(&name)
+            .arg(image)
+            .status()?;
+        if !status.success() {
+            return Err("desktop theme failed".into());
+        }
+    } else if flag.is_none() && env::var_os("DISPLAY").is_some_and(|v| !v.is_empty()) {
         let status = std::process::Command::new("syntax-wallpaper")
             .arg(&out)
             .status()?;

@@ -18,8 +18,11 @@ for name, profile in profiles.items():
     assert "nvidia-drm.fbdev=1" not in str(profile)
 for branch in ("390xx", "470xx"):
     assert profiles["nvidia-"+branch]["session"] == "X11"
+    assert profiles["nvidia-"+branch]["desktop"] == "XFCE"
+for modern in ("nvidia-open", "amd-radv", "intel-hasvk"):
+    assert profiles[modern]["desktop"] == "KDE Plasma" and profiles[modern]["session"] == "Wayland"
 fermi = profiles["nvidia-390xx"]
-assert fermi["desktop"] == "i3" and not fermi["vulkan"]
+assert fermi["desktop"] == "XFCE" and not fermi["vulkan"]
 assert {"linux-lts", "linux-lts-headers", "nvidia-390xx-dkms", "nvidia-390xx-utils",
         "lib32-nvidia-390xx-utils", "nvidia-390xx-settings"} <= set(fermi["packages"])
 assert profiles["amd-radv"]["env"]["AMD_VULKAN_ICD"] == "RADV"
@@ -83,6 +86,7 @@ with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)
     env = dict(os.environ, HOME=directory, XDG_CONFIG_HOME=str(base / "cfg"))
     env.pop("DISPLAY", None)
+    env.pop("XDG_CURRENT_DESKTOP", None)
     out = base / "cfg/syntaxos/generated"
 
     def apply(name, success=True):

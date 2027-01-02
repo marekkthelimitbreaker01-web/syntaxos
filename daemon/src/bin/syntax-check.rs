@@ -161,7 +161,27 @@ fn sensors(root: &Path, kind: &str) -> Report {
         },
     ))
 }
+fn session(cards: &[syntax_rt::Gpu]) -> &'static str {
+    let legacy =
+        |card: &syntax_rt::Gpu| matches!(card.profile(), Some("nvidia-390xx" | "nvidia-470xx"));
+    let primary = cards
+        .iter()
+        .find(|card| text(card.path.join("boot_vga")).as_deref() == Some("1"));
+    if primary
+        .map(legacy)
+        .unwrap_or_else(|| cards.iter().any(legacy))
+    {
+        "xfce.desktop"
+    } else {
+        "plasma.desktop"
+    }
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--session") {
+        println!("{}", session(&gpus(Path::new("/sys/bus/pci/devices"))));
+        return;
+    }
     println!("{:<14}{:<6}Detail", "Check", "State");
     let hw = Command::new("/lib64/ld-linux-x86-64.so.2")
         .arg("--help")
@@ -276,6 +296,29 @@ mod tests {
     #[test]
     fn gt610_fermi_390xx() {
         fixture("10de:104a", "nvidia", "nvidia-390xx")
+    }
+    #[test]
+    fn session_selection() {
+        let root = folder("session");
+        let gpu = |id: &str| syntax_rt::Gpu {
+            id: id.into(),
+            path: root.join(id),
+            driver: String::new(),
+        };
+        assert_eq!(session(&[]), "plasma.desktop");
+        for id in ["10de:104a", "10de:1180"] {
+            assert_eq!(session(&[gpu(id)]), "xfce.desktop");
+        }
+        for id in ["8086:0412", "10de:2684", "1002:73bf"] {
+            assert_eq!(session(&[gpu(id)]), "plasma.desktop");
+        }
+        fs::create_dir(root.join("8086:0412")).unwrap();
+        fs::write(root.join("8086:0412/boot_vga"), "1").unwrap();
+        assert_eq!(
+            session(&[gpu("10de:104a"), gpu("8086:0412")]),
+            "plasma.desktop"
+        );
+        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn hd4600_hasvk() {

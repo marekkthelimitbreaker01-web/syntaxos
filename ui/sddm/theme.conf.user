@@ -1,0 +1,5 @@
+[General]
+type=image
+background=/usr/share/backgrounds/syntaxos/slate.png
+color=#111214
+showlogo=hidden

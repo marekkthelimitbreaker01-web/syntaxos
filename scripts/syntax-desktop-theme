@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+case ${1:-} in
+    initial|slate) scheme=SyntaxSlate ;;
+    graphite) scheme=SyntaxGraphite ;;
+    paper) scheme=SyntaxPaper ;;
+    *) exit 2 ;;
+esac
+if [ "$1" = initial ]; then
+    image=/usr/share/backgrounds/syntaxos/slate.png
+else
+    image=$2
+fi
+case ${XDG_CURRENT_DESKTOP:-} in
+    KDE)
+        plasma-apply-colorscheme "$scheme"
+        exec plasma-apply-wallpaperimage "$image" ;;
+    XFCE)
+        if [ "$1" != initial ]; then
+            icons=Papirus-Dark
+            dark=true
+            if [ "$1" = paper ]; then icons=Papirus-Light; dark=false; fi
+            xfconf-query -c xsettings -p /Net/ThemeName -s "$scheme"
+            xfconf-query -c xsettings -p /Net/IconThemeName -s "$icons"
+            xfconf-query -c xfce4-panel -p /panels/dark-mode -s "$dark"
+        fi
+        # XFdesktop 4.20 keys use connector names, not fixed monitor indices.
+        outputs=$(LC_ALL=C xrandr --query)
+        screen=
+        while read -r first second rest; do
+            if [ "$first" = Screen ]; then screen=${second%:}; continue; fi
+            [ "$second" = connected ] || continue
+            case "$screen" in ''|*[!0-9]*) exit 1 ;; esac
+            prop=/backdrop/screen$screen/monitor$first/workspace0/last-image
+            if xfconf-query -c xfce4-desktop -p "$prop" >/dev/null 2>&1; then
+                [ "$1" != initial ] || continue
+                xfconf-query -c xfce4-desktop -p "$prop" -s "$image"
+            else
+                xfconf-query -c xfce4-desktop -p "$prop" -n -t string -s "$image"
+            fi
+        done <<EOF
+$outputs
+EOF
+        ;;
+esac

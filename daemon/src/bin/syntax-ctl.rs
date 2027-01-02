@@ -24,6 +24,12 @@ fn apply(name: &str) -> io::Result<()> {
     if !THEMES.contains(&name) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
+    if matches!(
+        env::var("XDG_CURRENT_DESKTOP").as_deref(),
+        Ok("KDE" | "XFCE")
+    ) {
+        return run("syntax-theme", &["apply", name]);
+    }
     if env::var_os("DISPLAY").is_some_and(|v| !v.is_empty()) {
         let path = PathBuf::from(env::var_os("HOME").ok_or(io::ErrorKind::NotFound)?)
             .join(".config/syntaxos/generated");

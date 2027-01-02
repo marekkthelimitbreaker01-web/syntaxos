@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Backdrop
+Exec=syntax-desktop-theme initial
+OnlyShowIn=XFCE;

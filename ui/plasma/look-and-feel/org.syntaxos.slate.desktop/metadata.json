@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Id": "org.syntaxos.slate.desktop",
+        "Name": "Syntax Slate",
+        "Version": "1.0",
+        "License": "GPL-3.0-or-later",
+        "Authors": [{"Name": "SyntaxOS"}]
+    }
+}

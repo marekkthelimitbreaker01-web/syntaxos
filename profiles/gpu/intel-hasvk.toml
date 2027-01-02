@@ -1,5 +1,7 @@
 name = "intel-hasvk"
 family = "Haswell"
+desktop = "KDE Plasma"
+session = "Wayland"
 packages = ["vulkan-intel", "lib32-vulkan-intel"]
 vulkan = "partial"
 # UNVERIFIED: game compatibility. Candidates only.
